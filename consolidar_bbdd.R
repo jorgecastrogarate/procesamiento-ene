@@ -11,14 +11,9 @@ listado_ene <- list.files(
 
 # --- Variables iniciales para análisis
 
-var_iniciales <-c("ano_trimestre","mes_central", "fact_cal", "estrato", "id_directorio", "conglomerado", 
-                  "region", "sexo", "edad", "activ", "ocup_form", "sector", "cae_especifico")
-
-# --- Variables específicas
-
-#var_categoria_ocup <-c("ano_trimestre","mes_central", "categoria_ocupacion")
-
-#var_act_economica <- c("ano_trimestre","mes_central", "r_p_rev4cl_caenes")
+var_iniciales <-c("idrph","ano_trimestre","mes_central", "fact_cal", "estrato", "id_directorio", "conglomerado", 
+                  "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico", "plataformas_digitales",
+                  "nacionalidad", "b1", "cine11_2d", "r_p_rev4cl_caenes")
 
 # --- Funcion de lectura ----------------------------------------------------
 

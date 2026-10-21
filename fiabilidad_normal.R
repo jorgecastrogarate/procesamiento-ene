@@ -46,7 +46,10 @@ crear_dummies <- function(dt, desde = NULL) {
     des = as.integer(cae_especifico %in% 8:9),
     fft = as.integer(cae_especifico %in% 10:28),
     oi  = as.integer(ocup_form == 2),
-    osi = as.integer(sector == 2)
+    osi = as.integer(sector == 2),
+    pj  = as.integer(edad %in% 15:29),
+    pej = as.integer((sexo == 1 & edad >= 65) | (sexo == 2 & edad >= 60)),
+    tns = as.integer(cine11_2d == 46)
   )]
   if (!is.null(desde)) dt <- dt[fecha >= as.IDate(desde)]
   dt
@@ -66,18 +69,25 @@ crear_diseno <- function(dt, id_var) {
 # ---------------------------------------------------------------------------
 
 INDICADORES <- list(
-  list(id = "ft",    tipo = "total", var = "fdt",             filtro = "fdt", etiqueta = "Fuerza de trabajo"),
+  list(id = "fft",   tipo = "total", var = "fft",              filtro = "fft", etiqueta = "Fuera de la fuerza de trabajo"),
+  list(id = "ft",    tipo = "total", var = "fdt",              filtro = "fdt", etiqueta = "Fuerza de trabajo"),
   list(id = "oc",    tipo = "total", var = "oc",               filtro = "oc",  etiqueta = "Ocupados"),
+  list(id = "des",   tipo = "total", var = "des",              filtro = "des", etiqueta = "Desocupados"),
+  list(id = "tns",   tipo = "total", var = "tns",              filtro = "tns", etiqueta = "Población Técnicos Nivel Superior"),
   list(id = "t_par", tipo = "ratio", num = "fdt", den = "pet", filtro = "pet", etiqueta = "Tasa de participación"),
   list(id = "t_oc",  tipo = "ratio", num = "oc",  den = "pet", filtro = "pet", etiqueta = "Tasa de ocupación"),
   list(id = "t_des", tipo = "ratio", num = "des", den = "fdt", filtro = "fdt", etiqueta = "Tasa de desocupación"),
   list(id = "t_oi",  tipo = "ratio", num = "oi",  den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación informal"),
-  list(id = "t_osi", tipo = "ratio", num = "osi", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación sector informal")
+  list(id = "t_osi", tipo = "ratio", num = "osi", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación sector informal"),
+  list(id = "t_pj",  tipo = "ratio", num = "pj",  den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población joven"),
+  list(id = "t_pej", tipo = "ratio", num = "pej", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población en edad de jubilar"),
+  list(id = "t_tns", tipo = "ratio", num = "tns", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación técnicos nivel superior")
 )
+
 
 COLUMNAS_BASE <- c(
   "ano", "mes", "edad", "cae_especifico", "ocup_form", "sector",
-  "sexo", "estrato", "fact_cal"
+  "sexo", "estrato", "fact_cal", "cine11_2d"
 )
 
 # ---------------------------------------------------------------------------
@@ -229,8 +239,8 @@ calcular_fiabilidad_normal <- function(
    ruta_historico = "ene_historico_tarapaca_fiabilidad_historica.csv"
  )
 
- calcular_fiabilidad_normal(
-   "ene_nac.csv",
-  territorio = "nacional",
-   ruta_historico = "ene_historico_nac_fiabilidad_historica.csv"
- )
+# calcular_fiabilidad_normal(
+#   "ene_nac.csv",
+#  territorio = "nacional",
+#   ruta_historico = "ene_historico_nac_fiabilidad_historica.csv"
+# )
