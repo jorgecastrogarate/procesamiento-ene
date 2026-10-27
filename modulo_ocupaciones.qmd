@@ -1,0 +1,611 @@
+---
+pagetitle: "Ocupaciones CIUO-08.CL y perfiles ChileValora"
+lang: es
+format:
+  html:
+    theme: none
+    toc: false
+    embed-resources: true
+---
+
+<!--
+  Visor de ocupaciones CIUO-08.CL y perfiles ChileValora.
+
+  Requiere en data/json/ (los genera datos_a_json.R):
+    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json
+
+  Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
+  resultante es un solo archivo que funciona con doble clic (sin servidor).
+  Si cambias los JSON, vuelve a renderizar.
+-->
+
+```{=html}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+
+<style>
+  body { background: #f3f6f7; margin: 0; }
+
+  #cv {
+    --tinta: #12263a;
+    --suave: #51636f;
+    --fondo: #f3f6f7;
+    --papel: #ffffff;
+    --linea: #d3dce0;
+    --marino: #0d4a70;
+    --marino-claro: #e4eff6;
+    --lito: #1b7a70;
+    --lito-claro: #e3f2ef;
+    --rojo: #a8281f;
+    font: 16px/1.5 "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--tinta);
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem 3rem;
+  }
+  #cv *, #cv *::before, #cv *::after { box-sizing: border-box; }
+  #cv button { font: inherit; color: inherit; }
+  #cv .cod { font-variant-numeric: tabular-nums; }
+  #cv .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Cabecera */
+  #cv .cv-cab h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; margin: 0 0 .35rem; }
+  #cv .cv-cab p { margin: 0; color: var(--suave); max-width: 62ch; }
+
+  /* Estructura */
+  #cv .cv-cuerpo {
+    display: grid;
+    grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+    gap: 2rem;
+    margin-top: 1.5rem;
+    align-items: start;
+  }
+  #cv .cv-nav {
+    position: sticky; top: 1rem;
+    height: calc(100vh - 2rem); max-height: 880px;
+    display: flex; flex-direction: column;
+    background: var(--papel);
+    border: 1px solid var(--linea);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  /* Filtros */
+  #cv .cv-filtros { padding: .9rem .9rem .6rem; border-bottom: 1px solid var(--linea); }
+  #cv .cv-filtros label.etq { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .3rem; }
+  #cv .cv-filtros input[type="search"] {
+    width: 100%; padding: .55rem .65rem; font: inherit; font-size: .95rem;
+    border: 1px solid #9fb0b9; border-radius: 4px; background: #fff; color: var(--tinta);
+  }
+  #cv .cv-filtros input[type="search"]:focus-visible { outline: 2px solid var(--marino); outline-offset: 1px; border-color: var(--marino); }
+  #cv .cv-filtros .chk { display: flex; gap: .45rem; align-items: center; font-size: .85rem; margin-top: .55rem; cursor: pointer; }
+  #cv .cv-filtros .chk input { accent-color: var(--lito); width: 1rem; height: 1rem; margin: 0; }
+  #cv .cv-n { margin: .55rem 0 0; font-size: .8rem; color: var(--suave); min-height: 1.2em; }
+
+  /* Lista */
+  #cv .cv-lista { overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+  #cv .cv-lista h3 {
+    position: sticky; top: 0; z-index: 1;
+    margin: 0; padding: .45rem .9rem;
+    font-size: .8rem; font-weight: 700; color: var(--suave);
+    background: var(--fondo); border-bottom: 1px solid var(--linea); border-top: 1px solid var(--linea);
+  }
+  #cv .cv-lista ul { list-style: none; margin: 0; padding: 0; }
+  #cv .cv-lista button.fila {
+    display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: .5rem; align-items: baseline;
+    width: 100%; text-align: left; cursor: pointer;
+    background: none; border: 0; border-left: 3px solid transparent;
+    padding: .5rem .8rem .5rem .75rem; font-size: .9rem; line-height: 1.35;
+  }
+  #cv .cv-lista button.fila:hover { background: var(--marino-claro); }
+  #cv .cv-lista button.fila[aria-current="true"] { background: var(--marino-claro); border-left-color: var(--marino); font-weight: 600; }
+  #cv .cv-lista button.fila:focus-visible { outline: 2px solid var(--marino); outline-offset: -2px; }
+  #cv .cv-lista .c { color: var(--marino); font-weight: 600; }
+  #cv .cv-lista .via { display: block; font-weight: 400; font-size: .8rem; color: var(--suave); margin-top: .1rem; }
+  #cv .cv-lista .np { color: var(--lito); font-weight: 700; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  #cv .cv-lista .sinficha { color: var(--rojo); font-weight: 600; }
+  #cv .cv-lista .nada { padding: 1rem .9rem; margin: 0; color: var(--suave); font-size: .9rem; }
+
+  /* Detalle */
+  #cv .cv-detalle { min-width: 0; }
+  #cv .cv-detalle:focus { outline: none; }
+  #cv .arbol { list-style: none; margin: 0 0 1.1rem; padding: 0; font-size: .85rem; color: var(--suave); }
+  #cv .arbol li { padding-left: calc(var(--nivel) * 1.1rem); border-left: 2px solid var(--linea); margin-left: .1rem; }
+  #cv .arbol li + li { margin-top: .1rem; }
+  #cv .arbol button {
+    background: none; border: 0; padding: .1rem .5rem; cursor: pointer; text-align: left; color: var(--suave); border-radius: 3px;
+  }
+  #cv .arbol button:hover { color: var(--marino); text-decoration: underline; }
+  #cv .arbol button:focus-visible { outline: 2px solid var(--marino); }
+  #cv .arbol .cod { font-weight: 600; color: var(--marino); margin-right: .25rem; }
+
+  #cv .titulo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.1rem; align-items: baseline; margin: 0 0 1.5rem; }
+  #cv .titulo h2 { margin: 0; font-size: 1.65rem; line-height: 1.2; font-weight: 700; }
+  #cv .titulo h2:focus { outline: none; }
+  #cv .titulo .codigo { font-size: 2.6rem; line-height: 1; font-weight: 300; letter-spacing: .01em; color: var(--lito); font-variant-numeric: tabular-nums; }
+
+  #cv .bloque { margin: 0 0 2rem; }
+  #cv .bloque > h3 { margin: 0 0 .6rem; font-size: 1.1rem; font-weight: 700; padding-bottom: .35rem; border-bottom: 1px solid var(--linea); }
+  #cv .bloque > h3 .cuenta { font-weight: 400; color: var(--suave); margin-left: .35rem; }
+
+  #cv .prosa { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 1.05rem; line-height: 1.65; max-width: 70ch; }
+  #cv .prosa p { margin: 0 0 .8rem; }
+  #cv .prosa p.intro { font-weight: 600; margin-bottom: .4rem; }
+  #cv .prosa ol.tareas { margin: 0 0 .8rem; padding-left: 1.6rem; }
+  #cv .prosa ol.tareas li { margin-bottom: .3rem; padding-left: .25rem; }
+  #cv .prosa ol.tareas li::marker { color: var(--lito); font-family: "Public Sans", system-ui, sans-serif; font-weight: 600; }
+
+  #cv .dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.75rem; }
+  #cv .dos h4 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 700; }
+  #cv .dos h4 .cuenta { font-weight: 400; color: var(--suave); margin-left: .3rem; }
+  #cv .dos .nota { margin: 0 0 .5rem; font-size: .88rem; color: var(--suave); }
+  #cv .puestos { list-style: none; margin: 0; padding: 0 0 0 1rem; border-left: 3px solid var(--lito); }
+  #cv .puestos.no { border-left: 3px dashed #6f7f8a; }
+  #cv .puestos li { padding: .22rem 0; font-size: .95rem; }
+  #cv .puestos .ir {
+    background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: var(--marino);
+    text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px;
+  }
+  #cv .puestos .ir:hover { text-decoration-style: solid; }
+  #cv .puestos .ir:focus-visible { outline: 2px solid var(--marino); outline-offset: 2px; border-radius: 2px; }
+  #cv .puestos .ir .cod { color: var(--suave); font-size: .85rem; margin-left: .3rem; }
+  #cv .vacio-seccion { margin: 0; color: var(--suave); font-size: .92rem; }
+
+  /* Perfiles */
+  #cv details.perfil { border-bottom: 1px solid var(--linea); }
+  #cv details.perfil:first-of-type { border-top: 1px solid var(--linea); }
+  #cv details.perfil > summary { cursor: pointer; padding: .7rem .25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  #cv details.perfil > summary:focus-visible { outline: 2px solid var(--marino); outline-offset: -2px; }
+  #cv details.perfil > summary:hover { background: var(--marino-claro); }
+  #cv details.perfil[open] > summary { background: var(--marino-claro); }
+  #cv .perfil .pn { font-weight: 600; }
+  #cv .perfil .pm { font-size: .85rem; color: var(--suave); display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; }
+  #cv .perfil .pm .venc { color: var(--rojo); font-weight: 600; }
+  #cv .perfil .cuerpo { padding: .9rem .25rem 1.4rem 1.1rem; }
+
+  #cv dl.ficha { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1.25rem; margin: 0 0 1rem; font-size: .92rem; }
+  #cv dl.ficha dt { color: var(--suave); }
+  #cv dl.ficha dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #cv table.clas { border-collapse: collapse; font-size: .88rem; margin: 0 0 1.1rem; width: 100%; max-width: 760px; }
+  #cv table.clas th, #cv table.clas td { text-align: left; padding: .3rem .7rem .3rem 0; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  #cv table.clas th { color: var(--suave); font-weight: 600; }
+  #cv .perfil h5 { margin: 0 0 .4rem; font-size: .95rem; font-weight: 700; }
+  #cv .perfil h5 .cuenta { font-weight: 400; color: var(--suave); margin-left: .3rem; }
+  #cv ul.comps { list-style: none; margin: 0; padding: 0; max-width: 78ch; }
+  #cv ul.comps li { padding: .5rem 0 .5rem .9rem; border-left: 3px solid var(--lito-claro); border-bottom: 1px solid #edf1f3; font-size: .93rem; }
+  #cv ul.comps .ucl { display: block; font-size: .78rem; color: var(--suave); font-variant-numeric: tabular-nums; margin-top: .1rem; }
+
+  /* Avisos y estado vacío */
+  #cv .aviso { border-left: 3px solid var(--rojo); background: #fbefee; padding: .7rem .9rem; margin: 0 0 1.25rem; font-size: .92rem; max-width: 70ch; }
+  #cv .vacio h2 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  #cv .vacio p { max-width: 62ch; margin: 0 0 .7rem; }
+  #cv .vacio .cifras { color: var(--suave); font-size: .92rem; }
+
+  #cv footer { margin-top: 2.5rem; font-size: .8rem; color: var(--suave); max-width: 80ch; }
+
+  @media (max-width: 860px) {
+    #cv .cv-cuerpo { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    #cv .cv-nav { position: static; height: auto; max-height: none; }
+    #cv .cv-lista { max-height: 48vh; }
+    #cv .titulo { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+    #cv .titulo .codigo { font-size: 2rem; }
+    #cv dl.ficha { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    #cv dl.ficha dd { margin-bottom: .45rem; }
+  }
+</style>
+
+<div id="cv" lang="es">
+  <header class="cv-cab">
+    <h1>Catálogo de ocupaciones CIUO08</h1>
+    <p>Busca una ocupación, revisa qué puestos incluye y cuáles excluye, y consulta los perfiles y competencias laborales asociados.</p>
+  </header>
+
+  <div class="cv-cuerpo">
+    <aside class="cv-nav" aria-label="Buscador de ocupaciones">
+      <div class="cv-filtros">
+        <label class="etq" for="cv-q">Buscar por código, ocupación, puesto o perfil</label>
+        <input id="cv-q" type="search" autocomplete="off" spellcheck="false" placeholder="Ej.: 4110, soldador, bodega">
+        <label class="chk"><input id="cv-solo" type="checkbox"> Solo ocupaciones con perfiles ChileValora</label>
+        <p id="cv-n" class="cv-n" role="status" aria-live="polite"></p>
+      </div>
+      <div id="cv-lista" class="cv-lista"></div>
+    </aside>
+
+    <section id="cv-detalle" class="cv-detalle" tabindex="-1" aria-label="Ficha de la ocupación"></section>
+  </div>
+
+  <footer id="cv-pie"></footer>
+</div>
+
+<!-- Datos: se incrustan al renderizar (ver nota al inicio del documento) -->
+<script type="application/json" id="d-gran_grupo">
+{{< include data/json/gran_grupo.json >}}
+</script>
+<script type="application/json" id="d-subgrupo_ppal">
+{{< include data/json/subgrupo_ppal.json >}}
+</script>
+<script type="application/json" id="d-subgrupo">
+{{< include data/json/subgrupo.json >}}
+</script>
+<script type="application/json" id="d-primario">
+{{< include data/json/primario.json >}}
+</script>
+<script type="application/json" id="d-chilevalora">
+{{< include data/json/chilevalora.json >}}
+</script>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ---------- Utilidades ---------- */
+  const leer = (id) => {
+    const el = document.getElementById(id);
+    if (!el) return [];
+    try { return JSON.parse(el.textContent); }
+    catch (e) { console.error("JSON inválido en " + id, e); return []; }
+  };
+  const pad = (x, n) => String(x ?? "").trim().padStart(n, "0");
+  const texto = (s) => String(s ?? "").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\r\n?/g, "\n");
+  const una = (s) => texto(s).replace(/\s+/g, " ").trim();
+  const norm = (s) => una(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const sinPunto = (s) => s.replace(/[.;}\s]+$/, "");
+  const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+  const plural = (n, uno, varios) => (n === 1 ? uno : varios);
+
+  /* ---------- Interpretación de los textos de la CIUO ---------- */
+  // Descripción: párrafos y listas de tareas ("a. ...", "b. ...")
+  function parseDesc(txt) {
+    const bloques = [];
+    let buf = [];
+    const vaciar = () => {
+      if (buf.length) {
+        const t = buf.join(" ");
+        bloques.push({ t: "p", txt: t, intro: /:$/.test(t) });
+        buf = [];
+      }
+    };
+    for (const crudo of texto(txt).split("\n")) {
+      const l = crudo.trim();
+      if (!l) { vaciar(); continue; }
+      const m = l.match(/^([a-z]{1,2})\.\s+(.+)$/);
+      if (m) {
+        vaciar();
+        const ult = bloques[bloques.length - 1];
+        const item = sinPunto(una(m[2]));
+        if (ult && ult.t === "l") ult.items.push(item);
+        else bloques.push({ t: "l", items: [item] });
+      } else {
+        buf.push(una(l));
+      }
+    }
+    vaciar();
+    return bloques;
+  }
+
+  // Listas con viñetas: devuelve {items, notas}
+  function parseLista(txt) {
+    const items = [], notas = [];
+    for (const crudo of texto(txt).split("\n")) {
+      const l = crudo.trim();
+      if (!l) continue;
+      if (l.startsWith("•")) items.push(una(l.replace(/^•\s*/, "")));
+      else if (items.length && !/:$/.test(l)) items[items.length - 1] += " " + una(l);
+      else notas.push(una(l));
+    }
+    return { items, notas };
+  }
+
+  // "Secretario ejecutivo – 3343." -> {nombre, cod}
+  function parseNoIncl(item) {
+    const m = item.match(/^(.*?)\s*[–—-]\s*(\d{4})[\s.}]*$/);
+    return m ? { nombre: sinPunto(m[1]), cod: m[2] } : { nombre: sinPunto(item), cod: null };
+  }
+
+  /* ---------- Datos ---------- */
+  const granGrupos = leer("d-gran_grupo").map((g) => ({ cod: pad(g.gran_grupo, 1), glosa: una(g.glosa) }));
+  const glosaGG = new Map(granGrupos.map((g) => [g.cod, g.glosa]));
+  const glosaSP = new Map(leer("d-subgrupo_ppal").map((s) => [pad(s.subgrupo_ppal, 2), una(s.glosa)]));
+  const glosaSG = new Map(leer("d-subgrupo").map((s) => [pad(s.subgrupo, 3), una(s.glosa)]));
+
+  const perfiles = leer("d-chilevalora").map((p) => ({
+    codigo: una(p.codigo_perfil),
+    ciiu: una(p.ciiu),
+    ciuo: pad(p.ciuo, 4),
+    nombre: una(p.nombre_perfil),
+    vigencia: una(p.vigencia),
+    modalidad: una(p.modalidad),
+    nivel: una(p.nivel_cualificacion),
+    clas: (p.clasificaciones ?? []).map((c) => ({ sector: una(c.sector), subsector: una(c.subsector), area: una(c.area_productiva) })),
+    comps: (p.competencias ?? []).map((c) => ({ cod: una(c.codigo_ucl), nombre: una(c.nombre_ucl) })),
+  })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+  const perfilesPorCiuo = new Map();
+  for (const p of perfiles) {
+    if (!perfilesPorCiuo.has(p.ciuo)) perfilesPorCiuo.set(p.ciuo, []);
+    perfilesPorCiuo.get(p.ciuo).push(p);
+  }
+
+  const ocupaciones = leer("d-primario").map((p) => {
+    const cod = pad(p.grupo_primario, 4);
+    const inc = parseLista(p.oc_incluidas);
+    const noinc = parseLista(p.oc_no_incl);
+    return {
+      cod, sinFicha: false,
+      gg: pad(p.gran_grupo, 1), sp: pad(p.subgrupo_ppal, 2), sg: pad(p.subgrupo, 3),
+      glosa: una(p.glosa),
+      desc: parseDesc(p.desc),
+      inc: { items: inc.items.map(sinPunto), notas: inc.notas },
+      noinc: { items: noinc.items.map(parseNoIncl), notas: noinc.notas },
+      perfiles: perfilesPorCiuo.get(cod) ?? [],
+    };
+  });
+
+  // Códigos que ChileValora usa pero que no existen en la CIUO cargada
+  const conocidos = new Set(ocupaciones.map((o) => o.cod));
+  for (const [cod, lista] of perfilesPorCiuo) {
+    if (conocidos.has(cod)) continue;
+    ocupaciones.push({
+      cod, sinFicha: true,
+      gg: cod.slice(0, 1), sp: cod.slice(0, 2), sg: cod.slice(0, 3),
+      glosa: "Código sin ficha en el clasificador",
+      desc: [], inc: { items: [], notas: [] }, noinc: { items: [], notas: [] },
+      perfiles: lista,
+    });
+  }
+
+  const ordenGG = new Map(granGrupos.map((g, i) => [g.cod, i]));
+  ocupaciones.sort((a, b) =>
+    ((ordenGG.get(a.gg) ?? 99) - (ordenGG.get(b.gg) ?? 99)) || a.cod.localeCompare(b.cod));
+
+  for (const o of ocupaciones) {
+    o.nGlosa = norm(o.cod + " " + o.glosa);
+    o.nPuestos = o.inc.items.map(norm);
+    o.nPerfiles = o.perfiles.map((p) => norm(p.nombre));
+  }
+  const porCod = new Map(ocupaciones.map((o) => [o.cod, o]));
+
+  /* ---------- Referencias al DOM ---------- */
+  const raiz = document.getElementById("cv");
+  const inputQ = document.getElementById("cv-q");
+  const chkSolo = document.getElementById("cv-solo");
+  const elN = document.getElementById("cv-n");
+  const elLista = document.getElementById("cv-lista");
+  const elDetalle = document.getElementById("cv-detalle");
+  const elPie = document.getElementById("cv-pie");
+
+  const state = { sel: null };
+  const movimientoReducido = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- Búsqueda ---------- */
+  function coincide(o, tokens, soloDigitos) {
+    if (!tokens.length) return {};
+    if (soloDigitos) return o.cod.startsWith(tokens[0]) ? {} : null;
+    const todos = (t) => tokens.every((k) => t.includes(k));
+    if (todos(o.nGlosa)) return {};
+    const iu = o.nPuestos.findIndex(todos);
+    if (iu >= 0) return { via: "Puesto", txt: o.inc.items[iu] };
+    const ip = o.nPerfiles.findIndex(todos);
+    if (ip >= 0) return { via: "Perfil", txt: o.perfiles[ip].nombre };
+    return null;
+  }
+
+  function renderLista() {
+    const q = norm(inputQ.value);
+    const tokens = q ? q.split(" ") : [];
+    const soloDigitos = tokens.length === 1 && /^\d+$/.test(tokens[0]);
+    const grupos = new Map(granGrupos.map((g) => [g.cod, []]));
+    let n = 0;
+    for (const o of ocupaciones) {
+      if (chkSolo.checked && !o.perfiles.length) continue;
+      const via = coincide(o, tokens, soloDigitos);
+      if (!via) continue;
+      if (!grupos.has(o.gg)) grupos.set(o.gg, []);
+      grupos.get(o.gg).push({ o, via });
+      n++;
+    }
+
+    let html = "";
+    for (const [cod, filas] of grupos) {
+      if (!filas.length) continue;
+      html += `<h3>${esc(cod)} ${esc(glosaGG.get(cod) ?? "Otros códigos")}</h3><ul>`;
+      for (const { o, via } of filas) {
+        const np = o.perfiles.length;
+        html += `<li><button type="button" class="fila" data-cod="${o.cod}" aria-current="${o.cod === state.sel}">` +
+          `<span class="c cod">${o.cod}</span>` +
+          `<span class="nom${o.sinFicha ? " sinficha" : ""}">${esc(o.glosa)}` +
+          (via.via ? `<span class="via">${via.via}: ${esc(via.txt)}</span>` : "") + `</span>` +
+          `<span class="np" title="${np} ${plural(np, "perfil", "perfiles")} ChileValora">${np || ""}` +
+          (np ? `<span class="sr"> ${plural(np, "perfil", "perfiles")}</span>` : "") + `</span></button></li>`;
+      }
+      html += `</ul>`;
+    }
+    elLista.innerHTML = html ||
+      `<p class="nada">No hay ocupaciones que coincidan. Prueba con otra palabra o un código, o desmarca el filtro de perfiles.</p>`;
+    elN.textContent = `Mostrando ${n} de ${ocupaciones.length} ${plural(ocupaciones.length, "ocupación", "ocupaciones")}`;
+  }
+
+  /* ---------- Detalle ---------- */
+  function estadoVigencia(v) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v || "");
+    if (!m) return { txt: v || "No informada", vencido: false };
+    const f = new Date(+m[3], +m[2] - 1, +m[1], 23, 59, 59);
+    return { txt: v, vencido: f < new Date() };
+  }
+
+  function htmlArbol(o) {
+    const niveles = [
+      { cod: o.gg, glosa: glosaGG.get(o.gg) },
+      { cod: o.sp, glosa: glosaSP.get(o.sp) },
+      { cod: o.sg, glosa: glosaSG.get(o.sg) },
+    ].filter((n) => n.glosa);
+    if (!niveles.length) return "";
+    return `<ol class="arbol" aria-label="Ubicación en la clasificación">` +
+      niveles.map((n, i) =>
+        `<li style="--nivel:${i}"><button type="button" data-filtro="${esc(n.cod)}" ` +
+        `title="Listar las ocupaciones que empiezan con ${esc(n.cod)}"><span class="cod">${esc(n.cod)}</span>${esc(n.glosa)}</button></li>`
+      ).join("") + `</ol>`;
+  }
+
+  function htmlDescripcion(o) {
+    if (!o.desc.length) return "";
+    const cuerpo = o.desc.map((b) => b.t === "l"
+      ? `<ol type="a" class="tareas">${b.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>`
+      : `<p${b.intro ? ' class="intro"' : ""}>${esc(b.txt)}</p>`).join("");
+    return `<section class="bloque"><h3>Descripción</h3><div class="prosa">${cuerpo}</div></section>`;
+  }
+
+  function htmlPuestos(o) {
+    const notasInc = o.inc.notas.map((n) => `<p class="nota">${esc(n)}</p>`).join("");
+    const notasNo = o.noinc.notas.map((n) => `<p class="nota">${esc(n)}</p>`).join("");
+    const inc = o.inc.items.length
+      ? `<ul class="puestos">${o.inc.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`
+      : `<p class="vacio-seccion">No hay puestos incluidos registrados.</p>`;
+    const no = o.noinc.items.length
+      ? `<ul class="puestos no">${o.noinc.items.map((i) => {
+          const dest = i.cod && porCod.get(i.cod);
+          return dest
+            ? `<li><button type="button" class="ir" data-ir="${i.cod}" title="Ir a ${i.cod}: ${esc(dest.glosa)}">${esc(i.nombre)}<span class="cod">${i.cod}</span></button></li>`
+            : `<li>${esc(i.nombre)}${i.cod ? ` <span class="cod">${i.cod}</span>` : ""}</li>`;
+        }).join("")}</ul>`
+      : `<p class="vacio-seccion">No hay puestos excluidos registrados.</p>`;
+    return `<section class="bloque"><h3>Puestos de trabajo</h3><div class="dos">` +
+      `<div><h4>Incluidos<span class="cuenta">${o.inc.items.length}</span></h4>${notasInc}${inc}</div>` +
+      `<div><h4>No incluidos, clasificados en otro grupo<span class="cuenta">${o.noinc.items.length}</span></h4>${notasNo}${no}</div>` +
+      `</div></section>`;
+  }
+
+  function htmlPerfil(p, abierto) {
+    const vig = estadoVigencia(p.vigencia);
+    const clas = p.clas.length
+      ? `<table class="clas"><thead><tr><th scope="col">Sector</th><th scope="col">Subsector</th><th scope="col">Área productiva</th></tr></thead><tbody>` +
+        p.clas.map((c) => `<tr><td>${esc(c.sector)}</td><td>${esc(c.subsector)}</td><td>${esc(c.area)}</td></tr>`).join("") + `</tbody></table>`
+      : "";
+    const comps = p.comps.length
+      ? `<ul class="comps">${p.comps.map((c) => `<li>${esc(c.nombre)}<span class="ucl">${esc(c.cod)}</span></li>`).join("")}</ul>`
+      : `<p class="vacio-seccion">Este perfil no tiene unidades de competencia registradas.</p>`;
+    return `<details class="perfil"${abierto ? " open" : ""}>` +
+      `<summary><span class="pn">${esc(p.nombre)}</span><span class="pm">` +
+      `<span>${p.nivel ? "Nivel " + esc(p.nivel) : "Nivel no informado"}</span>` +
+      `<span>${esc(p.modalidad || "Modalidad no informada")}</span>` +
+      `<span class="${vig.vencido ? "venc" : ""}">${vig.vencido ? "Vencido el " : "Vigente hasta "}${esc(vig.txt)}</span></span></summary>` +
+      `<div class="cuerpo">` +
+      `<dl class="ficha">` +
+      `<dt>Código del perfil</dt><dd>${esc(p.codigo)}</dd>` +
+      `<dt>Código CIUO</dt><dd>${esc(p.ciuo)}</dd>` +
+      `<dt>Código CIIU</dt><dd>${esc(p.ciiu || "No informado")}</dd>` +
+      `<dt>Nivel de cualificación</dt><dd>${esc(p.nivel || "No informado")}</dd>` +
+      `<dt>Modalidad</dt><dd>${esc(p.modalidad || "No informada")}</dd>` +
+      `<dt>Vigencia</dt><dd>${esc(vig.txt)}${vig.vencido ? " (vencido)" : ""}</dd>` +
+      `</dl>${clas}` +
+      `<h5>Competencias del perfil<span class="cuenta">${p.comps.length}</span></h5>${comps}` +
+      `</div></details>`;
+  }
+
+  function htmlPerfiles(o) {
+    const n = o.perfiles.length;
+    let cuerpo;
+    if (n) cuerpo = o.perfiles.map((p, i) => htmlPerfil(p, i === 0)).join("");
+    else cuerpo = `<p class="vacio-seccion">No existen perfiles ocupacionales asociados a esta ocupación</p>`;
+    return `<section class="bloque" id="cv-perfiles"><h3>Perfiles ChileValora<span class="cuenta">${n}</span></h3>${cuerpo}</section>`;
+  }
+
+  function renderDetalle(o, foco) {
+    const aviso = o.sinFicha
+      ? `<p class="aviso">ChileValora usa el código ${esc(o.cod)}, pero ese código no existe en la CIUO cargada (primario.json). Revisa si hay un error de digitación en el perfil o una diferencia de versión del clasificador.</p>`
+      : "";
+    elDetalle.innerHTML = htmlArbol(o) +
+      `<div class="titulo"><span class="codigo">${esc(o.cod)}</span><h2 tabindex="-1">${esc(o.glosa)}</h2></div>` +
+      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlPerfiles(o);
+    if (foco) elDetalle.querySelector("h2")?.focus({ preventScroll: true });
+  }
+
+  function renderVacio() {
+    const conPerfiles = ocupaciones.filter((o) => o.perfiles.length).length;
+    elDetalle.innerHTML =
+      `<div class="vacio"><h2>Elige una ocupación</h2>` +
+      `<p>Escribe un código, el nombre de una ocupación, un puesto de trabajo o el nombre de un perfil, y selecciona un resultado de la lista para ver su ficha.</p>` +
+      `<p class="cifras">${ocupaciones.filter((o) => !o.sinFicha).length} ocupaciones en la clasificación; ` +
+      `${perfiles.length} perfiles de ChileValora asociados a ${conPerfiles} ${plural(conPerfiles, "ocupación", "ocupaciones")}.</p></div>`;
+  }
+
+  /* ---------- Selección y navegación ---------- */
+  function marcarActual() {
+    raiz.querySelectorAll("button.fila").forEach((b) =>
+      b.setAttribute("aria-current", String(b.dataset.cod === state.sel)));
+  }
+
+  function seleccionar(cod, opts = {}) {
+    const { empujar = true, foco = false, desdeLista = false } = opts;
+    const o = porCod.get(cod);
+    if (!o) return;
+    state.sel = cod;
+    marcarActual();
+    renderDetalle(o, foco);
+    if (empujar && location.hash.slice(1) !== cod) history.pushState(null, "", "#" + cod);
+    const fila = elLista.querySelector(`button.fila[data-cod="${cod}"]`);
+    if (fila && !desdeLista) fila.scrollIntoView?.({ block: "nearest" });
+    if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) {
+      elDetalle.scrollIntoView?.({ behavior: movimientoReducido ? "auto" : "smooth", block: "start" });
+    }
+  }
+
+  /* ---------- Eventos ---------- */
+  raiz.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b || !raiz.contains(b)) return;
+    if (b.dataset.cod) seleccionar(b.dataset.cod, { desdeLista: true });
+    else if (b.dataset.ir) seleccionar(b.dataset.ir, { foco: true });
+    else if (b.dataset.filtro) {
+      inputQ.value = b.dataset.filtro;
+      renderLista();
+      elLista.scrollTop = 0;
+    }
+  });
+
+  elDetalle.addEventListener("toggle", (ev) => {
+    const d = ev.target;
+    if (!(d instanceof HTMLDetailsElement) || !d.open) return;
+    elDetalle.querySelectorAll("details.perfil[open]").forEach((o) => { if (o !== d) o.open = false; });
+  }, true);
+
+  inputQ.addEventListener("input", renderLista);
+  chkSolo.addEventListener("change", renderLista);
+  inputQ.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown") {
+      const f = elLista.querySelector("button.fila");
+      if (f) { ev.preventDefault(); f.focus(); }
+    } else if (ev.key === "Enter") {
+      const f = elLista.querySelector("button.fila");
+      if (f) { ev.preventDefault(); seleccionar(f.dataset.cod, { desdeLista: true }); }
+    }
+  });
+  elLista.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    const filas = [...elLista.querySelectorAll("button.fila")];
+    const i = filas.indexOf(document.activeElement);
+    if (i < 0) return;
+    ev.preventDefault();
+    if (ev.key === "ArrowUp" && i === 0) { inputQ.focus(); return; }
+    filas[Math.min(Math.max(i + (ev.key === "ArrowDown" ? 1 : -1), 0), filas.length - 1)].focus();
+  });
+  window.addEventListener("hashchange", () => {
+    const cod = location.hash.slice(1);
+    if (porCod.has(cod)) seleccionar(cod, { empujar: false });
+  });
+
+  /* ---------- Inicio ---------- */
+  if (!ocupaciones.length) {
+    elDetalle.innerHTML = `<p class="aviso">No se encontraron datos. Revisa que existan los archivos JSON en data/json/ y vuelve a renderizar el documento.</p>`;
+    return;
+  }
+  elPie.textContent = "Datos generados con datos_a_json.R a partir de CIUO08.xlsx y del catálogo de competencias laborales de ChileValora. Las ocupaciones se enlazan con los perfiles mediante el código CIUO de cuatro dígitos.";
+  renderLista();
+  const inicial = location.hash.slice(1);
+  if (porCod.has(inicial)) seleccionar(inicial, { empujar: false });
+  else renderVacio();
+})();
+</script>
+```
