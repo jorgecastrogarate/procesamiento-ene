@@ -1,9 +1,8 @@
 .Rhistory
 .Rdata
-/anexos
+/data
 /csv
 /csv_anuales
+/excel
 /test
 /extras
-/anual
-*.csv
