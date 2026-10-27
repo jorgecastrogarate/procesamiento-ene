@@ -20,10 +20,8 @@ listado_anual <- list.files(
 
 var_iniciales_anual <- c(
   "idrph", "ano_trimestre", "fact_anual", "estrato", "id_directorio", "conglomerado",
-  "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico",
-  "nacionalidad", "cine11_2d",
-  # Variables categóricas para indicadores tipo "prop" (agregar aquí las nuevas)
-  "categoria_ocupacion"
+  "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico", "b1",
+  "nacionalidad", "cine11_1d", "cine11_2d", "categoria_ocupacion", "r_p_rev4cl_caenes"
 )
 
 # --- Función de lectura ----------------------------------------------------
@@ -65,7 +63,9 @@ ene_anual[, `:=`(
 
 # --- Exportar ---------------------------------------------------------------
 
-exportar_ene_anual <- function(dt, sufijo, corte = ANO_CORTE) {
+exportar_ene_anual <- function(dt, sufijo, corte = ANO_CORTE, carpeta = "data") {
+  dir.create(carpeta, showWarnings = FALSE, recursive = TRUE)
+
   es_hist <- as.integer(dt$ano) < corte
 
   hist   <- dt[es_hist]
@@ -74,8 +74,8 @@ exportar_ene_anual <- function(dt, sufijo, corte = ANO_CORTE) {
   # Chequeo: ninguna fila debe quedar fuera (p. ej. por ano con NA)
   stopifnot(nrow(hist) + nrow(actual) == nrow(dt))
 
-  fwrite(hist,   paste0("ene_anual_historico_", sufijo, ".csv"))
-  fwrite(actual, paste0("ene_anual_", sufijo, ".csv"))
+  fwrite(hist,   file.path(carpeta, paste0("ene_anual_historico_", sufijo, ".csv")))
+  fwrite(actual, file.path(carpeta, paste0("ene_anual_", sufijo, ".csv")))
 }
 
 # País

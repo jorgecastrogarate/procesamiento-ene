@@ -46,7 +46,7 @@ flag_ratio <- function(estimacion, se, n, gl) {
 
 COLUMNAS_BASE <- c(
   "ano", "edad", "cae_especifico", "ocup_form", "sector",
-  "sexo", "estrato", "fact_anual", "cine11_2d"
+  "sexo", "estrato", "fact_anual", "cine11_1d", "cine11_2d", "categoria_ocupacion", "r_p_rev4cl_caenes"
 )
 
 # Columnas a leer: las base, el identificador y las variables categóricas de
@@ -68,9 +68,12 @@ crear_dummies <- function(dt, desde = NULL) {
     osi = as.integer(sector == 2),
     pj  = as.integer(edad %in% 15:29),
     pej = as.integer((sexo == 1 & edad >= 65) | (sexo == 2 & edad >= 60)),
-    tns = as.integer(cine11_2d == 46)
+    tns = as.integer(cine11_2d %in% c(34, 35)),
+    pro = as.integer(cine11_2d %in% c(46, 56, 64)),
+    emtp = as.integer(cine11_2d == 25),
+    ehc = as.integer(cine11_2d == 24)
   )]
-  if (!is.null(desde)) dt <- dt[ano >= desde]
+  if (!is.null(desde)) dt <- dt[fecha >= as.IDate(desde)]
   dt
 }
 
@@ -101,8 +104,6 @@ INDICADORES <- list(
   list(id = "fft",   tipo = "total", var = "fft",              filtro = "fft", etiqueta = "Fuera de la fuerza de trabajo"),
   list(id = "ft",    tipo = "total", var = "fdt",              filtro = "fdt", etiqueta = "Fuerza de trabajo"),
   list(id = "oc",    tipo = "total", var = "oc",               filtro = "oc",  etiqueta = "Ocupados"),
-  list(id = "des",   tipo = "total", var = "des",              filtro = "des", etiqueta = "Desocupados"),
-  list(id = "tns",   tipo = "total", var = "tns",              filtro = "tns", etiqueta = "Población Técnicos Nivel Superior"),
   list(id = "t_par", tipo = "ratio", num = "fdt", den = "pet", filtro = "pet", etiqueta = "Tasa de participación"),
   list(id = "t_oc",  tipo = "ratio", num = "oc",  den = "pet", filtro = "pet", etiqueta = "Tasa de ocupación"),
   list(id = "t_des", tipo = "ratio", num = "des", den = "fdt", filtro = "fdt", etiqueta = "Tasa de desocupación"),
@@ -110,9 +111,18 @@ INDICADORES <- list(
   list(id = "t_osi", tipo = "ratio", num = "osi", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación sector informal"),
   list(id = "t_pj",  tipo = "ratio", num = "pj",  den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población joven"),
   list(id = "t_pej", tipo = "ratio", num = "pej", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población en edad de jubilar"),
-  list(id = "t_tns", tipo = "ratio", num = "tns", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación técnicos nivel superior"),
-  list(id = "prop_categoria_ocupacion", tipo = "prop", var_categoria = "categoria_ocupacion", filtro = "oc",
-       etiqueta = "Distribución por categoría ocupacional")
+  list(id = "t_ehc", tipo = "ratio", num = "oc", den = "pet",  filtro = "ehc",  etiqueta = "Tasa de ocupación población con enseñanza media (H-C)"),
+  list(id = "t_emtp", tipo = "ratio", num = "oc", den = "pet",  filtro = "emtp",  etiqueta = "Tasa de ocupación población con enseñanza media (T-P)"), 
+  list(id = "t_tns", tipo = "ratio", num = "oc", den = "pet",  filtro = "tns",  etiqueta = "Tasa de ocupación población con técnico de nivel superior"),
+  list(id = "t_pro", tipo = "ratio", num = "oc", den = "pet",  filtro = "pro",  etiqueta = "Tasa de ocupación población con grado universitario"),
+  list(id = "cat_ocup", tipo = "prop", var_categoria = "categoria_ocupacion", filtro = "oc",
+       etiqueta = "Distribución ocupados por categoría ocupacional"),
+  list(id = "act_econ", tipo = "prop", var_categoria = "r_p_rev4cl_caenes", filtro = "oc",
+       etiqueta = "Distribución ocupados por actividad económica"),
+  list(id = "nivel_edu", tipo = "prop", var_categoria = "cine11_1d", filtro = "oc",
+       etiqueta = "Distribución ocupados por nivel educacional"), 
+  list(id = "ciuo_1d", tipo = "prop", var_categoria = "b1", filtro = "oc",
+       etiqueta = "Distribución ocupados por grupo ocupacional CIUO08 a 1 dígito")
 )
 
 # ---------------------------------------------------------------------------
@@ -269,15 +279,19 @@ calcular_fiabilidad_anual_historica <- function(
   ruta_csv,
   territorio = NULL,
   ruta_salida = NULL,
-  desde = NULL   # opcional, p. ej. 2015
+  desde = NULL,   # opcional, p. ej. 2015
+  carpeta = "data"
 ) {
   options(survey.lonely.psu = "certainty")
+
+  # Entrada y salida quedan en `carpeta`
+  ruta_csv <- file.path(carpeta, ruta_csv)
 
   if (is.null(territorio)) {
     territorio <- tools::file_path_sans_ext(basename(ruta_csv))
   }
   if (is.null(ruta_salida)) {
-    ruta_salida <- sub("\\.csv$", "_fiabilidad_historica.csv", ruta_csv)
+    ruta_salida <- sub("\\.csv$", "_fiabilidad.csv", ruta_csv)
   }
 
   resumen <- calcular_desde_csv(
@@ -303,9 +317,14 @@ calcular_fiabilidad_anual_normal <- function(
   territorio = NULL,
   ruta_salida = NULL,
   ruta_historico = NULL,   # si se entrega, pega el resultado al histórico
-  desde = NULL
+  desde = NULL,
+  carpeta = "data"
 ) {
   options(survey.lonely.psu = "certainty")
+
+  # Entrada, histórico y salida quedan en `carpeta`
+  ruta_csv <- file.path(carpeta, ruta_csv)
+  if (!is.null(ruta_historico)) ruta_historico <- file.path(carpeta, ruta_historico)
 
   if (is.null(territorio)) {
     territorio <- tools::file_path_sans_ext(basename(ruta_csv))
@@ -330,17 +349,17 @@ calcular_fiabilidad_anual_normal <- function(
 }
 
 # Ejemplos de uso:
-#
-# calcular_fiabilidad_anual_historica("ene_anual_historico_tarapaca.csv", territorio = "tarapaca")
-# calcular_fiabilidad_anual_normal(
-#   "ene_anual_tarapaca.csv",
-#   territorio = "tarapaca",
-#   ruta_historico = "ene_anual_historico_tarapaca_fiabilidad_historica.csv"
-# )
-#
-# calcular_fiabilidad_anual_historica("ene_anual_historico_nac.csv", territorio = "nacional")
-# calcular_fiabilidad_anual_normal(
-#   "ene_anual_nac.csv",
-#   territorio = "nacional",
-#   ruta_historico = "ene_anual_historico_nac_fiabilidad_historica.csv"
-# )
+
+ calcular_fiabilidad_anual_historica("ene_anual_historico_tarapaca.csv", territorio = "tarapaca")
+ calcular_fiabilidad_anual_normal(
+   "ene_anual_tarapaca.csv",
+   territorio = "tarapaca",
+   ruta_historico = "ene_anual_historico_tarapaca_fiabilidad.csv"
+ )
+
+ calcular_fiabilidad_anual_historica("ene_anual_historico_nac.csv", territorio = "nacional")
+ calcular_fiabilidad_anual_normal(
+   "ene_anual_nac.csv",
+   territorio = "nacional",
+   ruta_historico = "ene_anual_historico_nac_fiabilidad.csv"
+ )

@@ -56,7 +56,10 @@ ene[, `:=`(
 # Guarda dos archivos por territorio, cortando en 12-2019:
 #   ene_historico_<sufijo>.csv  -> hasta 11-2019 (id_directorio)
 #   ene_<sufijo>.csv            -> desde 12-2019 (conglomerado)
-exportar_ene <- function(dt, sufijo, corte = 201912L) {
+exportar_ene <- function(dt, sufijo, corte = 201912L, carpeta = "data") {
+  # Crea la carpeta dentro del directorio de trabajo si no existe
+  dir.create(carpeta, showWarnings = FALSE, recursive = TRUE)
+
   es_hist <- as.integer(dt$ano) * 100L + as.integer(dt$mes) < corte
 
   hist   <- dt[es_hist]
@@ -65,8 +68,8 @@ exportar_ene <- function(dt, sufijo, corte = 201912L) {
   # Chequeo: ninguna fila debe quedar fuera (p. ej. por ano/mes con NA)
   stopifnot(nrow(hist) + nrow(actual) == nrow(dt))
 
-  fwrite(hist,   paste0("ene_historico_", sufijo, ".csv"))
-  fwrite(actual, paste0("ene_", sufijo, ".csv"))
+  fwrite(hist,   file.path(carpeta, paste0("ene_historico_", sufijo, ".csv")))
+  fwrite(actual, file.path(carpeta, paste0("ene_", sufijo, ".csv")))
 }
 
 # País
