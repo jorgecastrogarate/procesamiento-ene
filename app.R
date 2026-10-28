@@ -38,16 +38,34 @@ ui <- page_navbar(
           height: calc(100dvh - 70px);
         }
       }
+    ")),
+    # La portada pide cambiar de pestaña con postMessage (ver modulo_portada.qmd)
+    tags$script(HTML("
+      window.addEventListener('message', function(ev) {
+        if (ev.origin !== window.location.origin) return;
+        var d = ev.data;
+        if (!d || d.tipo !== 'visor-ir') return;
+        var tab = document.querySelector('.navbar .nav-link[data-value=\"' + d.destino + '\"]');
+        if (tab) { tab.click(); window.scrollTo(0, 0); }
+      });
     "))
   ),
 
   nav_panel(
+    "Inicio",
+    value = "inicio",
+    iframe_modulo("modulo_portada.html", "Portada del visor interactivo")
+  ),
+
+  nav_panel(
     "Indicadores ENE",
+    value = "indicadores",
     iframe_modulo("modulo_ene.html", "Indicadores del mercado laboral")
   ),
 
   nav_panel(
     "Ocupaciones CIUO-08",
+    value = "ocupaciones",
     iframe_modulo("modulo_ocupaciones.html", "Catálogo CIUO-08.CL")
   )
 )

@@ -1,5 +1,5 @@
 ---
-pagetitle: "Ocupaciones CIUO-08.CL y perfiles ChileValora"
+pagetitle: "Ocupaciones CIUO-08.CL"
 lang: es
 format:
   html:
@@ -12,7 +12,7 @@ format:
   Visor de ocupaciones CIUO-08.CL y perfiles ChileValora.
 
   Requiere en data/json/ (los genera datos_a_json.R):
-    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json
+    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json
 
   Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
   resultante es un solo archivo que funciona con doble clic (sin servidor).
@@ -22,7 +22,7 @@ format:
 ```{=html}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
 
 <style>
   body { background: #f3f6f7; margin: 0; }
@@ -38,7 +38,7 @@ format:
     --lito: #1b7a70;
     --lito-claro: #e3f2ef;
     --rojo: #a8281f;
-    font: 16px/1.5 "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 16px/1.5 "Ubuntu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color: var(--tinta);
     max-width: 1380px;
     margin: 0 auto;
@@ -134,7 +134,7 @@ format:
   #cv .prosa p.intro { font-weight: 600; margin-bottom: .4rem; }
   #cv .prosa ol.tareas { margin: 0 0 .8rem; padding-left: 1.6rem; }
   #cv .prosa ol.tareas li { margin-bottom: .3rem; padding-left: .25rem; }
-  #cv .prosa ol.tareas li::marker { color: var(--lito); font-family: "Public Sans", system-ui, sans-serif; font-weight: 600; }
+  #cv .prosa ol.tareas li::marker { color: var(--lito); font-family: "Ubuntu", system-ui, sans-serif; font-weight: 600; }
 
   #cv .dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.75rem; }
   #cv .dos h4 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 700; }
@@ -175,6 +175,16 @@ format:
   #cv ul.comps { list-style: none; margin: 0; padding: 0; max-width: 78ch; }
   #cv ul.comps li { padding: .5rem 0 .5rem .9rem; border-left: 3px solid var(--lito-claro); border-bottom: 1px solid #edf1f3; font-size: .93rem; }
   #cv ul.comps .ucl { display: block; font-size: .78rem; color: var(--suave); font-variant-numeric: tabular-nums; margin-top: .1rem; }
+
+  /* Nube de competencias (SABE) */
+  #cv .nube-nota { margin: 0 0 .6rem; font-size: .88rem; color: var(--suave); max-width: 70ch; }
+  #cv .nube { background: var(--papel); border: 1px solid var(--linea); border-radius: 6px; padding: .5rem; }
+  #cv .nube svg { display: block; width: 100%; height: auto; }
+  #cv .nube text { font-family: "Ubuntu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 600; cursor: default; }
+  #cv .nube text:hover { opacity: .75; }
+  #cv .leyenda { list-style: none; margin: .6rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .85rem; color: var(--suave); }
+  #cv .leyenda li { display: flex; align-items: center; gap: .4rem; }
+  #cv .leyenda i { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; }
 
   /* Avisos y estado vacío */
   #cv .aviso { border-left: 3px solid var(--rojo); background: #fbefee; padding: .7rem .9rem; margin: 0 0 1.25rem; font-size: .92rem; max-width: 70ch; }
@@ -233,6 +243,9 @@ format:
 </script>
 <script type="application/json" id="d-chilevalora">
 {{< include data/json/chilevalora.json >}}
+</script>
+<script type="application/json" id="d-sabe">
+{{< include data/json/SABE.json >}}
 </script>
 
 <script>
@@ -326,6 +339,14 @@ format:
   for (const p of perfiles) {
     if (!perfilesPorCiuo.has(p.ciuo)) perfilesPorCiuo.set(p.ciuo, []);
     perfilesPorCiuo.get(p.ciuo).push(p);
+  }
+
+  // Competencias SABE por ocupación a 4 dígitos (key "ciuo")
+  const sabePorCiuo = new Map();
+  for (const r of leer("d-sabe")) {
+    const cod = pad(r.ciuo, 4);
+    if (!sabePorCiuo.has(cod)) sabePorCiuo.set(cod, []);
+    sabePorCiuo.get(cod).push({ glosa: una(r.glosa_competencia), tipo: una(r.tipo_competencia), n: Number(r.menciones) || 0 });
   }
 
   const ocupaciones = leer("d-primario").map((p) => {
@@ -477,6 +498,91 @@ format:
       `</div></section>`;
   }
 
+  /* ---------- Nube de competencias (SABE) ---------- */
+  const NUBE = { w: 720, h: 360, min: 12, max: 36, pad: 3 };
+  const COLOR_TIPO = {
+    "Técnico-cognitiva": "#0d4a70",
+    "Técnico-física": "#1b7a70",
+    "Competencia digital básica": "#b45f06",
+    "Competencia digital avanzada": "#7a3b8f",
+    "Certificación": "#a8281f",
+  };
+  const colorTipo = (t) => COLOR_TIPO[t] ?? "#51636f";
+  const ctxMedir = document.createElement("canvas").getContext("2d");
+  const anchoTexto = (txt, px) => {
+    ctxMedir.font = `600 ${px}px "Ubuntu", system-ui, sans-serif`;
+    return ctxMedir.measureText(txt).width;
+  };
+  const cacheNube = new Map();
+
+  // Disposición en espiral (determinista): las palabras más mencionadas van al
+  // centro; si una no cabe, se reduce su tamaño hasta que quepa.
+  function disponerNube(items) {
+    const { w, h, min, max, pad: p } = NUBE;
+    const raices = items.map((i) => Math.sqrt(i.n));
+    const rMin = Math.min(...raices), rMax = Math.max(...raices);
+    const colocados = [];
+    const choca = (r) => colocados.some((c) => r.x0 < c.x1 && r.x1 > c.x0 && r.y0 < c.y1 && r.y1 > c.y0);
+    const palabras = [];
+    let omitidas = 0;
+
+    for (const it of [...items].sort((a, b) => b.n - a.n)) {
+      const t = rMax > rMin ? (Math.sqrt(it.n) - rMin) / (rMax - rMin) : 0.5;
+      let px = min + t * (max - min);
+      while (px > min && anchoTexto(it.glosa, px) > w * 0.7) px -= 1;
+      let puesto = null;
+
+      while (!puesto && px >= 9) {
+        const ancho = anchoTexto(it.glosa, px), alto = px * 1.2;
+        for (let k = 0; k < 3000 && !puesto; k++) {
+          const ang = k * 0.25, rad = 0.9 * ang;
+          const x = w / 2 + rad * Math.cos(ang) * (w / h);
+          const y = h / 2 + rad * Math.sin(ang);
+          const r = { x0: x - ancho / 2 - p, x1: x + ancho / 2 + p, y0: y - alto / 2 - p, y1: y + alto / 2 + p };
+          if (r.x0 < 0 || r.x1 > w || r.y0 < 0 || r.y1 > h) continue;
+          if (!choca(r)) { puesto = { r, x, y }; }
+        }
+        if (!puesto) px *= 0.88;
+      }
+      if (puesto) {
+        colocados.push(puesto.r);
+        palabras.push({ ...it, x: puesto.x, y: puesto.y, px });
+      } else omitidas++;
+    }
+    return { palabras, omitidas };
+  }
+
+  function htmlNube(o) {
+    const items = sabePorCiuo.get(o.cod) ?? [];
+    if (!items.length) {
+      return `<section class="bloque"><h3>Competencias demandadas<span class="cuenta">0</span></h3>` +
+        `<p class="vacio-seccion">No hay competencias SABE registradas para esta ocupación.</p></section>`;
+    }
+    if (!cacheNube.has(o.cod)) cacheNube.set(o.cod, disponerNube(items));
+    const { palabras, omitidas } = cacheNube.get(o.cod);
+
+    const svg = palabras.map((w) =>
+      `<text x="${w.x.toFixed(1)}" y="${w.y.toFixed(1)}" font-size="${w.px.toFixed(1)}" fill="${colorTipo(w.tipo)}" ` +
+      `text-anchor="middle" dominant-baseline="central"><title>${esc(w.glosa)} — ${esc(w.tipo)}: ` +
+      `${w.n.toLocaleString("es-CL")} ${plural(w.n, "mención", "menciones")}</title>${esc(w.glosa)}</text>`).join("");
+
+    const porTipo = new Map();
+    for (const i of items) porTipo.set(i.tipo, (porTipo.get(i.tipo) ?? 0) + 1);
+    const leyenda = [...porTipo].sort((a, b) => b[1] - a[1]).map(([t, c]) =>
+      `<li><i style="background:${colorTipo(t)}"></i>${esc(t)} (${c})</li>`).join("");
+
+    const tabla = [...items].sort((a, b) => b.n - a.n).map((i) =>
+      `<li>${esc(i.glosa)}, ${esc(i.tipo)}: ${i.n} ${plural(i.n, "mención", "menciones")}</li>`).join("");
+
+    return `<section class="bloque"><h3>Competencias demandadas<span class="cuenta">${items.length}</span></h3>` +
+      `<p class="nube-nota">Información extraída del Sistema de Análisis de Bolsa de Empleo, SABE. Señala el número de menciones que cada competencia aparece en anuncios de empleo de la ocupación. El tamaño de cada competencia es proporcional a sus menciones, relativo a esta ocupación; el color indica el tipo. ` +
+      `Pasa el cursor sobre una competencia para ver el número exacto de menciones (nivel nacional).` +
+      (omitidas ? ` No caben en la nube ${omitidas} ${plural(omitidas, "competencia", "competencias")} de menor tamaño.` : "") + `</p>` +
+      `<div class="nube"><svg viewBox="0 0 ${NUBE.w} ${NUBE.h}" aria-hidden="true" focusable="false">${svg}</svg>` +
+      `<ul class="leyenda" aria-label="Tipos de competencia">${leyenda}</ul></div>` +
+      `<ul class="sr" aria-label="Competencias y menciones">${tabla}</ul></section>`;
+  }
+
   function htmlPerfil(p, abierto) {
     const vig = estadoVigencia(p.vigencia);
     const clas = p.clas.length
@@ -518,7 +624,7 @@ format:
       : "";
     elDetalle.innerHTML = htmlArbol(o) +
       `<div class="titulo"><span class="codigo">${esc(o.cod)}</span><h2 tabindex="-1">${esc(o.glosa)}</h2></div>` +
-      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlPerfiles(o);
+      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlNube(o) + htmlPerfiles(o);
     if (foco) elDetalle.querySelector("h2")?.focus({ preventScroll: true });
   }
 
@@ -601,7 +707,13 @@ format:
     elDetalle.innerHTML = `<p class="aviso">No se encontraron datos. Revisa que existan los archivos JSON en data/json/ y vuelve a renderizar el documento.</p>`;
     return;
   }
-  elPie.textContent = "Datos generados con datos_a_json.R a partir de CIUO08.xlsx y del catálogo de competencias laborales de ChileValora. Las ocupaciones se enlazan con los perfiles mediante el código CIUO de cuatro dígitos.";
+  elPie.textContent = "Datos generados a partir del Clasificador Chileno de Ocupaciones, CIUO-08, del catálogo de perfiles ocupacionales de ChileValora y del SABE de Sence. Las ocupaciones se enlazan con los perfiles y competencias mediante el código CIUO de cuatro dígitos. El poblamiento de las competencias de SABE (nube de palabras) está en proceso. Por ahora, sólo está disponible en las ocupaciones 4211, 4222, 4224, 4225, 4226, 4311, 4321, 4323, 5120, 5414 y 7115.";
+  // Si la tipografía web carga después del primer dibujo, se recalcula la nube
+  document.fonts?.ready.then(() => {
+    cacheNube.clear();
+    const o = state.sel && porCod.get(state.sel);
+    if (o) renderDetalle(o, false);
+  });
   renderLista();
   const inicial = location.hash.slice(1);
   if (porCod.has(inicial)) seleccionar(inicial, { empujar: false });

@@ -6,3 +6,5 @@
 /excel
 /test
 /extras
+/.quarto/
+**/*.quarto_ipynb

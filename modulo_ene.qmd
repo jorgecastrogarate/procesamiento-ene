@@ -26,7 +26,7 @@ format:
 ```{=html}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
 
 <style>
   body { background: #f3f6f7; margin: 0; }
@@ -42,7 +42,7 @@ format:
     --lito: #1b7a70;
     --rojo: #a8281f;
     --ambar: #8a5200;
-    font: 16px/1.5 "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 16px/1.5 "Ubuntu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color: var(--tinta);
     max-width: 1100px;
     margin: 0 auto;
@@ -180,7 +180,7 @@ format:
   <section class="panel" aria-labelledby="ene-titulo">
     <div class="barra">
       <div class="grupo" role="group" aria-labelledby="ene-lbl-terr">
-        <span id="ene-lbl-terr">Región - País</span>
+        <span id="ene-lbl-terr">Región</span>
         <div class="seg" id="ene-terr"></div>
       </div>
       <div class="grupo" role="group" aria-labelledby="ene-lbl-per">
@@ -238,17 +238,17 @@ format:
     t_osi: "Tasa de ocupación sector informal",
     t_pj: "Tasa de ocupación población joven",
     t_pej: "Tasa de ocupación población en edad de jubilar",
-    t_ehc: "Tasa de ocupación enseñanza media (H-C)",
-    t_emtp: "Tasa de ocupación enseñanza media (T-P)", 
-    t_tns: "Tasa de ocupación técnicos de nivel superior",
-    t_pro: "Tasa de ocupación universitarios"  
+    t_ehc: "Tasa de ocupación población con enseñanza media (H-C)",
+    t_emtp: "Tasa de ocupación población con enseñanza media (T-P)", 
+    t_tns: "Tasa de ocupación población con técnico de nivel superior",
+    t_pro: "Tasa de ocupación población con grado universitario"  
   };
   // Color de cada serie (categoria)
   const COLORES = { Total: "#1C2E5E", Hombres: "#41D8CF", Mujeres: "#4142D9" };
   const COLOR_OTRO = "#6b5b95";
   const ORDEN_SERIES = ["Total", "Hombres", "Mujeres"];
   const ORDEN_TERR = ["tarapaca", "nacional"];
-  const ORDEN_IND = ["ft", "oc", "des", "fft", "tns", "t_par", "t_oc", "t_des"];
+  const ORDEN_IND = ["ft", "oc", "des", "fft", "t_par", "t_oc", "t_des", "t_oi", "t_osi", "t_pj", "t_pej", "t_ehc", "t_emtp","t_tns","t_pro"];
   // Filtros de período, en meses hacia atrás desde el último dato
   const PERIODOS = [
     { id: "12", meses: 12, etq: "1 año" },
@@ -258,7 +258,7 @@ format:
   ];
   const PERIODO_INICIAL = "60";
   // Pie de la imagen PNG (abajo a la derecha)
-  const FUENTE_IMAGEN = "Fuente: elaboración propia con datos de la Encuesta Nacional de Empleo (ENE), INE.";
+  const FUENTE_IMAGEN = "Fuente: Encuesta Nacional de Empleo (ENE), INE. Elaborado por el Observatorio Laboral de Tarapacá.";
   const LAG_TRIMESTRE = 1;   // "trimestre móvil anterior": el mes anterior
   const LAG_ANIO = 12;       // "año anterior": 12 meses antes
 
@@ -639,7 +639,7 @@ format:
     `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
   const nombreArchivo = (ext) => {
-    const per = { "12": "1-anio", "24": "2-anios", "60": "5-anios", todo: "serie-completa" }[state.per] ?? state.per;
+    const per = { "12": "1-año", "24": "2-años", "60": "5-años", todo: "serie-completa" }[state.per] ?? state.per;
     return `ene_${state.ind}_${state.terr}_${per}.${ext}`;
   };
   function descargarBlob(blob, nombre) {
@@ -682,7 +682,7 @@ format:
     const info = [
       ["Indicador", nombreInd(state.ind)],
       ["Código del indicador", state.ind],
-      ["Región - País", nombreT],
+      ["Región", nombreT],
       ["Unidad", c.tasa ? "Porcentaje (los valores se guardan como proporción y se muestran en %)" : "Personas"],
       ["Período exportado", `${etiqueta(c.i0)} a ${etiqueta(c.i1)}`],
       ["Series incluidas", cats.join(", ")],
@@ -739,7 +739,7 @@ format:
     const { series, todos } = prepararSeries(c);
     if (!todos.length) return;
 
-    const FAM = "'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+    const FAM = "'Ubuntu', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
     const W = 1100, mg = 28, altoGraf = 400, escala = 2;
     const ctx = document.createElement("canvas").getContext("2d");
     const medir = (t, px, peso) => { ctx.font = `${peso} ${px}px ${FAM}`; return ctx.measureText(t).width; };
@@ -802,7 +802,7 @@ format:
   function llenarIndicadores() {
     const grupos = [
       ["Personas", indicadores.filter((i) => !esTasa(i))],
-      ["Tasas y proporciones", indicadores.filter(esTasa)]
+      ["Tasas", indicadores.filter(esTasa)]
     ];
     elInd.innerHTML = grupos.filter(([, l]) => l.length).map(([tit, l]) =>
       `<optgroup label="${tit}">` +
