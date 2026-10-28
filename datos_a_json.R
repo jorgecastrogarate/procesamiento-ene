@@ -110,3 +110,19 @@ write_json(
   digits = NA,
   dataframe = "rows"
 )
+
+# --- 3) datos_competencias: una hoja = un JSON -------------------------------------
+RUTA_EXCEL <- "data/datos_competencias.xlsx"
+
+for (hoja in excel_sheets(RUTA_EXCEL)) {
+  datos <- read_excel(RUTA_EXCEL, sheet = hoja)
+
+  write_json(
+    datos,
+    path = file.path(CARPETA_JSON, paste0(hoja, ".json")),
+    pretty = FALSE,
+    auto_unbox = TRUE,
+    na = "null",
+    digits = NA
+  )
+}
