@@ -12,7 +12,7 @@ format:
   Visor de ocupaciones CIUO-08.CL y perfiles ChileValora.
 
   Requiere en data/json/ (los genera datos_a_json.R):
-    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json
+    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json, ciuo_casen.json, ciuo_enadel.json
 
   Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
   resultante es un solo archivo que funciona con doble clic (sin servidor).
@@ -152,6 +152,29 @@ format:
   #cv .puestos .ir .cod { color: var(--suave); font-size: .85rem; margin-left: .3rem; }
   #cv .vacio-seccion { margin: 0; color: var(--suave); font-size: .92rem; }
 
+  /* Menciones en otras fuentes (CASEN, ENADEL) */
+  #cv .fuentes-nota { margin: 0 0 .9rem; font-size: .88rem; color: var(--suave); max-width: 80ch; }
+  #cv .fuentes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+  #cv .fuente {
+    --acento: var(--marino); --acento-claro: var(--marino-claro);
+    min-width: 0; background: var(--papel); border: 1px solid var(--linea);
+    border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1rem;
+  }
+  #cv .fuente.enadel { --acento: var(--lito); --acento-claro: var(--lito-claro); }
+  #cv .fuente h4 { margin: 0 0 .15rem; font-size: 1.05rem; font-weight: 700; color: var(--acento); overflow-wrap: anywhere; }
+  #cv .fuente .resumen { margin: 0 0 .7rem; font-size: .85rem; color: var(--suave); }
+  #cv .fuente h5 { margin: .8rem 0 .35rem; font-size: .9rem; font-weight: 700; }
+  #cv .fuente h5 .cuenta { font-weight: 400; color: var(--suave); margin-left: .3rem; }
+  #cv .fuente ul.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+  #cv .fuente ul.chips li { background: var(--acento-claro); border-radius: 3px; padding: .15rem .55rem; font-size: .88rem; overflow-wrap: anywhere; }
+  #cv .fuente ul.tareas-f { margin: 0; padding: 0 0 0 1.1rem; font-size: .9rem; }
+  #cv .fuente ul.tareas-f li { margin-bottom: .25rem; overflow-wrap: anywhere; }
+  #cv .fuente ul.tareas-f li::marker { color: var(--acento); }
+  #cv .fuente .vacio-seccion { overflow-wrap: anywhere; }
+  #cv .fuente .error-carga { margin: 0; border-left: 3px solid var(--rojo); background: #fbefee; padding: .5rem .7rem; font-size: .88rem; }
+  #cv .cv-lista .via.casen b { color: var(--marino); }
+  #cv .cv-lista .via.enadel b { color: var(--lito); }
+
   /* Perfiles */
   #cv details.perfil { border-bottom: 1px solid var(--linea); }
   #cv details.perfil:first-of-type { border-top: 1px solid var(--linea); }
@@ -200,6 +223,7 @@ format:
     #cv .cv-lista { max-height: 48vh; }
     #cv .titulo { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
     #cv .titulo .codigo { font-size: 2rem; }
+    #cv .fuentes { grid-template-columns: minmax(0, 1fr); }
     #cv dl.ficha { grid-template-columns: minmax(0, 1fr); gap: 0; }
     #cv dl.ficha dd { margin-bottom: .45rem; }
   }
@@ -214,9 +238,10 @@ format:
   <div class="cv-cuerpo">
     <aside class="cv-nav" aria-label="Buscador de ocupaciones">
       <div class="cv-filtros">
-        <label class="etq" for="cv-q">Buscar por código, ocupación, puesto o perfil</label>
+        <label class="etq" for="cv-q">Buscar por código, ocupación, puesto, perfil o mención</label>
         <input id="cv-q" type="search" autocomplete="off" spellcheck="false" placeholder="Ej.: 4110, soldador, bodega">
         <label class="chk"><input id="cv-solo" type="checkbox"> Solo ocupaciones con perfiles ChileValora</label>
+        <label class="chk"><input id="cv-prio" type="checkbox"> Solo ocupaciones priorizadas en la región (IPD Alta o Media)</label>
         <p id="cv-n" class="cv-n" role="status" aria-live="polite"></p>
       </div>
       <div id="cv-lista" class="cv-lista"></div>
@@ -248,16 +273,24 @@ format:
 {{< include data/json/SABE.json >}}
 </script>
 
+<script type="application/json" id="d-casen">
+{{< include data/json/ciuo_casen.json >}}
+</script>
+<script type="application/json" id="d-enadel">
+{{< include data/json/ciuo_enadel.json >}}
+</script>
+
 <script>
 (() => {
   "use strict";
 
   /* ---------- Utilidades ---------- */
+  const fallosCarga = new Set(); // ids de bloques JSON ausentes o inválidos
   const leer = (id) => {
     const el = document.getElementById(id);
-    if (!el) return [];
+    if (!el) { fallosCarga.add(id); return []; }
     try { return JSON.parse(el.textContent); }
-    catch (e) { console.error("JSON inválido en " + id, e); return []; }
+    catch (e) { console.error("JSON inválido en " + id, e); fallosCarga.add(id); return []; }
   };
   const pad = (x, n) => String(x ?? "").trim().padStart(n, "0");
   const texto = (s) => String(s ?? "").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\r\n?/g, "\n");
@@ -349,6 +382,32 @@ format:
     sabePorCiuo.get(cod).push({ glosa: una(r.glosa_competencia), tipo: una(r.tipo_competencia), n: Number(r.menciones) || 0 });
   }
 
+  // Menciones de otras fuentes por código CIUO de 4 dígitos (coincidencia exacta).
+  // Cada registro trae listas separadas por ";" en Puestos_Unicos y Tareas.
+  const FUENTES = [
+    { id: "casen", dato: "d-casen", archivo: "ciuo_casen.json", nombre: "CASEN", anio: 2024 },
+    { id: "enadel", dato: "d-enadel", archivo: "ciuo_enadel.json", nombre: "ENADEL", anio: 2025 },
+  ];
+  const partir = (s) => [...new Set(String(s ?? "").split(";").map(una).filter(Boolean))];
+  for (const f of FUENTES) {
+    const filas = leer(f.dato);
+    f.etq = `${f.nombre} ${f.anio}`;
+    f.error = fallosCarga.has(f.dato) || !Array.isArray(filas);
+    f.porCiuo = new Map();
+    f.sinAsociar = []; // códigos inválidos o sin ocupación oficial exacta
+    for (const r of f.error ? [] : filas) {
+      const crudo = una(r.CIUO_4D);
+      const cod = /^\d{1,4}$/.test(crudo) ? pad(crudo, 4) : null;
+      if (!cod) { f.sinAsociar.push({ cod: crudo, motivo: "código inválido" }); continue; }
+      const m = { puestos: partir(r.Puestos_Unicos), tareas: partir(r.Tareas) };
+      const previo = f.porCiuo.get(cod);
+      if (previo) { // registro repetido: se fusiona sin duplicar textos
+        previo.puestos = [...new Set([...previo.puestos, ...m.puestos])];
+        previo.tareas = [...new Set([...previo.tareas, ...m.tareas])];
+      } else f.porCiuo.set(cod, m);
+    }
+  }
+
   const ocupaciones = leer("d-primario").map((p) => {
     const cod = pad(p.grupo_primario, 4);
     const inc = parseLista(p.oc_incluidas);
@@ -388,10 +447,30 @@ format:
   }
   const porCod = new Map(ocupaciones.map((o) => [o.cod, o]));
 
+  // Menciones por fuente en cada ocupación (o.fuentes[id]). Los códigos sin
+  // ocupación oficial exacta quedan en f.sinAsociar y no crean ocupaciones.
+  const catalogoOficial = new Set(ocupaciones.filter((o) => !o.sinFicha).map((o) => o.cod));
+  for (const f of FUENTES) {
+    for (const cod of f.porCiuo.keys()) {
+      if (!catalogoOficial.has(cod)) f.sinAsociar.push({ cod, motivo: "sin ocupación CIUO-08 con ese código" });
+    }
+    if (f.sinAsociar.length) console.warn(`${f.etq}: registros sin asociación`, f.sinAsociar);
+  }
+  for (const o of ocupaciones) {
+    o.fuentes = {};
+    for (const f of FUENTES) {
+      const m = (!o.sinFicha && f.porCiuo.get(o.cod)) || { puestos: [], tareas: [] };
+      m.nPuestos = m.puestos.map(norm);
+      
+      o.fuentes[f.id] = m;
+    }
+  }
+
   /* ---------- Referencias al DOM ---------- */
   const raiz = document.getElementById("cv");
   const inputQ = document.getElementById("cv-q");
   const chkSolo = document.getElementById("cv-solo");
+  const chkPrio = document.getElementById("cv-prio");
   const elN = document.getElementById("cv-n");
   const elLista = document.getElementById("cv-lista");
   const elDetalle = document.getElementById("cv-detalle");
@@ -401,16 +480,50 @@ format:
   const movimientoReducido = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- Búsqueda ---------- */
+  // Devuelve null (sin coincidencia) o {vias: [{via, txt, fuente?, tarea?}]}.
+  // "vias" vacío = coincide por código o glosa oficial.
   function coincide(o, tokens, soloDigitos) {
-    if (!tokens.length) return {};
-    if (soloDigitos) return o.cod.startsWith(tokens[0]) ? {} : null;
+    if (!tokens.length) return { vias: [] };
+    if (soloDigitos) return o.cod.startsWith(tokens[0]) ? { vias: [] } : null;
     const todos = (t) => tokens.every((k) => t.includes(k));
-    if (todos(o.nGlosa)) return {};
-    const iu = o.nPuestos.findIndex(todos);
-    if (iu >= 0) return { via: "Puesto", txt: o.inc.items[iu] };
-    const ip = o.nPerfiles.findIndex(todos);
-    if (ip >= 0) return { via: "Perfil", txt: o.perfiles[ip].nombre };
-    return null;
+    const porGlosa = todos(o.nGlosa);
+    const vias = [];
+    if (!porGlosa) {
+      const iu = o.nPuestos.findIndex(todos);
+      if (iu >= 0) vias.push({ via: "Puesto", txt: o.inc.items[iu] });
+      else {
+        const ip = o.nPerfiles.findIndex(todos);
+        if (ip >= 0) vias.push({ via: "Perfil", txt: o.perfiles[ip].nombre });
+      }
+    }
+    for (const f of FUENTES) {
+      const m = o.fuentes[f.id];
+      m.puestos.forEach((t, i) => { if (todos(m.nPuestos[i])) vias.push({ via: f.etq, txt: t, fuente: f.id }); });
+      
+    }
+    return porGlosa || vias.length ? { vias } : null;
+  }
+
+  // Procedencia bajo el nombre: máx. 2 por fuente, el resto se resume
+  const MAX_VIAS = 2;
+  function htmlVias(vias) {
+    const grupos = new Map();
+    for (const v of vias) {
+      const k = v.fuente ?? v.via;
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(v);
+    }
+    let html = "";
+    for (const lista of grupos.values()) {
+      const { via, fuente } = lista[0];
+      const cls = fuente ? " " + fuente : "";
+      for (const v of lista.slice(0, MAX_VIAS)) {
+        html += `<span class="via${cls}"><b>${esc(via)}:</b> ${esc(v.txt)}</span>`;
+      }
+      const r = lista.length - MAX_VIAS;
+      if (r > 0) html += `<span class="via${cls}">${esc(via)}: y ${r} ${plural(r, "coincidencia más", "coincidencias más")}</span>`;
+    }
+    return html;
   }
 
   function renderLista() {
@@ -421,6 +534,7 @@ format:
     let n = 0;
     for (const o of ocupaciones) {
       if (chkSolo.checked && !o.perfiles.length) continue;
+      if (chkPrio.checked && !FUENTES.some((f) => o.fuentes[f.id].puestos.length || o.fuentes[f.id].tareas.length)) continue;
       const via = coincide(o, tokens, soloDigitos);
       if (!via) continue;
       if (!grupos.has(o.gg)) grupos.set(o.gg, []);
@@ -437,14 +551,14 @@ format:
         html += `<li><button type="button" class="fila" data-cod="${o.cod}" aria-current="${o.cod === state.sel}">` +
           `<span class="c cod">${o.cod}</span>` +
           `<span class="nom${o.sinFicha ? " sinficha" : ""}">${esc(o.glosa)}` +
-          (via.via ? `<span class="via">${via.via}: ${esc(via.txt)}</span>` : "") + `</span>` +
+          htmlVias(via.vias) + `</span>` +
           `<span class="np" title="${np} ${plural(np, "perfil", "perfiles")} ChileValora">${np || ""}` +
           (np ? `<span class="sr"> ${plural(np, "perfil", "perfiles")}</span>` : "") + `</span></button></li>`;
       }
       html += `</ul>`;
     }
     elLista.innerHTML = html ||
-      `<p class="nada">No hay ocupaciones que coincidan. Prueba con otra palabra o un código, o desmarca el filtro de perfiles.</p>`;
+      `<p class="nada">No hay ocupaciones que coincidan. Prueba con otra palabra o un código, o desmarca los filtros.</p>`;
     elN.textContent = `Mostrando ${n} de ${ocupaciones.length} ${plural(ocupaciones.length, "ocupación", "ocupaciones")}`;
   }
 
@@ -496,6 +610,33 @@ format:
       `<div><h4>Incluidos<span class="cuenta">${o.inc.items.length}</span></h4>${notasInc}${inc}</div>` +
       `<div><h4>No incluidos, clasificados en otro grupo<span class="cuenta">${o.noinc.items.length}</span></h4>${notasNo}${no}</div>` +
       `</div></section>`;
+  }
+
+  /* ---------- Menciones en otras fuentes (CASEN, ENADEL) ---------- */
+  function htmlFuente(f, o) {
+    const m = o.fuentes[f.id];
+    const np = m.puestos.length, nt = m.tareas.length, n = np + nt;
+    let cuerpo, resumen;
+    if (f.error) {
+      resumen = "Fuente no disponible";
+      cuerpo = `<p class="error-carga" role="alert">No fue posible cargar los datos de ${esc(f.etq)}. Esto no significa que la ocupación no tenga menciones. Revisa que ${esc(f.archivo)} exista en data/json/ y vuelve a renderizar el documento.</p>`;
+    } else if (!n) {
+      resumen = "0 menciones";
+      cuerpo = `<p class="vacio-seccion">No hay menciones registradas para esta ocupación en esta fuente</p>`;
+    } else {
+      resumen = `${n} ${plural(n, "mención", "menciones")}: ${np} ${plural(np, "puesto", "puestos")} y ${nt} ${plural(nt, "tarea", "tareas")}`;
+      cuerpo =
+        (np ? `<h5>Puestos de trabajo<span class="cuenta">${np}</span></h5><ul class="chips">${m.puestos.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "") +
+        (nt ? `<h5>Tareas<span class="cuenta">${nt}</span></h5><ul class="tareas-f">${m.tareas.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "");
+    }
+    return `<article class="fuente ${f.id}" aria-labelledby="fu-${f.id}"><h4 id="fu-${f.id}">${esc(f.nombre)} ${f.anio}</h4>` +
+      `<p class="resumen">${esc(resumen)}</p>${cuerpo}</article>`;
+  }
+
+  function htmlFuentes(o) {
+    return `<section class="bloque" aria-labelledby="fu-titulo"><h3 id="fu-titulo">Menciones ocupacionales en otras fuentes</h3>` +
+      `<p class="fuentes-nota">Información complementaria, proveniente de fuentes estadísticas y estudios de demanda laboral, que permite identificar otras denominaciones asociadas a la ocupación. Son menciones registradas en cada fuente y no forman parte de la clasificación oficial CIUO-08.</p>` +
+      `<div class="fuentes">${FUENTES.map((f) => htmlFuente(f, o)).join("")}</div></section>`;
   }
 
   /* ---------- Nube de competencias (SABE) ---------- */
@@ -624,7 +765,7 @@ format:
       : "";
     elDetalle.innerHTML = htmlArbol(o) +
       `<div class="titulo"><span class="codigo">${esc(o.cod)}</span><h2 tabindex="-1">${esc(o.glosa)}</h2></div>` +
-      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlNube(o) + htmlPerfiles(o);
+      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlFuentes(o) + htmlNube(o) + htmlPerfiles(o);
     if (foco) elDetalle.querySelector("h2")?.focus({ preventScroll: true });
   }
 
@@ -679,6 +820,7 @@ format:
 
   inputQ.addEventListener("input", renderLista);
   chkSolo.addEventListener("change", renderLista);
+  chkPrio.addEventListener("change", renderLista);
   inputQ.addEventListener("keydown", (ev) => {
     if (ev.key === "ArrowDown") {
       const f = elLista.querySelector("button.fila");
@@ -707,7 +849,7 @@ format:
     elDetalle.innerHTML = `<p class="aviso">No se encontraron datos. Revisa que existan los archivos JSON en data/json/ y vuelve a renderizar el documento.</p>`;
     return;
   }
-  elPie.textContent = "Datos generados a partir del Clasificador Chileno de Ocupaciones, CIUO-08, del catálogo de perfiles ocupacionales de ChileValora y del SABE de Sence. Las ocupaciones se enlazan con los perfiles y competencias mediante el código CIUO de cuatro dígitos. El poblamiento de las competencias de SABE (nube de palabras) está en proceso. Por ahora, sólo está disponible en las ocupaciones 4211, 4222, 4224, 4225, 4226, 4311, 4321, 4323, 5120, 5414 y 7115.";
+  elPie.textContent = "Datos generados a partir del Clasificador Chileno de Ocupaciones (CIUO-08) y del catálogo de perfiles ocupacionales de ChileValora. Se incluyen, como información complementaria, menciones de puestos de trabajo y tareas provenientes de CASEN 2024 y ENADEL 2025, así como competencias demandadas reportadas en la plataforma SABE de SENCE. Esta información adicional está disponible únicamente para las ocupaciones clasificadas en las categorías Alta o Media del Índice de Priorización de Demanda Laboral (IPD) para la región de Tarapacá, elaborado en el marco de la Asistencia Técnica a SENCE desarrollada por este Observatorio Laboral. La vinculación entre ocupaciones, perfiles y competencias se realiza mediante el código CIUO de cuatro dígitos."; 
   // Si la tipografía web carga después del primer dibujo, se recalcula la nube
   document.fonts?.ready.then(() => {
     cacheNube.clear();
