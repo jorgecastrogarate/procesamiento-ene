@@ -16,6 +16,7 @@ library(survey)
 # Flags de fiabilidad (definido en libro de códigos)
 # ---------------------------------------------------------------------------
 
+# Totales: "b" no fiable (n < 60, gl < 9 o CV > 30); "a" poco fiable (CV 15-30); "" fiable
 flag_total <- function(cv, n, gl) {
   dplyr::case_when(
     n < 60 | gl < 9 | cv > 30 ~ "b",
@@ -24,6 +25,8 @@ flag_total <- function(cv, n, gl) {
   )
 }
 
+# Tasas: "b" si n < 60 o gl < 9; "a" si el error estándar supera el límite
+# permitido para la magnitud de la estimación; "" fiable
 flag_ratio <- function(estimacion, se, n, gl) {
   limite <- ifelse(
     estimacion < 0.5,
@@ -103,6 +106,7 @@ COLUMNAS_BASE <- c(
 # Estimadores
 # ---------------------------------------------------------------------------
 
+# Total ponderado de `var` en el universo `filtro`, con CV, n, gl y flag
 estimar_total <- function(diseno, var, filtro, group_vars) {
   var_sym <- rlang::sym(var)
   filtro_sym <- rlang::sym(filtro)
@@ -120,6 +124,7 @@ estimar_total <- function(diseno, var, filtro, group_vars) {
     arrange(across(all_of(group_vars)))
 }
 
+# Razón num/den ponderada en el universo `filtro`, con SE, CV, n, gl y flag
 estimar_ratio <- function(diseno, num, den, filtro, group_vars) {
   num_sym <- rlang::sym(num)
   den_sym <- rlang::sym(den)
