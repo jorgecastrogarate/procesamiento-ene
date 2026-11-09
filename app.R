@@ -70,6 +70,7 @@ ui <- page_navbar(
   )
 )
 
+# Sin lógica de servidor: los módulos son HTML estáticos incrustados en iframes
 server <- function(input, output, session) {}
 
 shinyApp(ui, server)

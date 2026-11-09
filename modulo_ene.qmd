@@ -9,13 +9,21 @@ format:
 ---
 
 <!--
-  Visor de indicadores ENE por trimestre móvil.
+  Visor de indicadores ENE: pestaña «Trimestrales» (trimestre móvil) y pestaña «Anuales».
 
   Requiere data/json/ene_indicadores.json (lo genera el script de exportación).
   Cada registro: indicador, periodo, fecha, desagregacion, categoria,
                  territorio, territorio_nombre, estimacion, flag.
 
-  El JSON se incrusta al renderizar con el shortcode include, así que el HTML
+  Pestaña «Anuales»: requiere data/json/ene_indicadores_anuales.json. Cada registro:
+                 indicador, tipo ("serie" | "distribucion"), variable, ano, desagregacion,
+                 categoria, grupo, grupo_nombre, orden, territorio, territorio_nombre,
+                 estimacion, flag.
+    - tipo "serie" (totales y tasas): barras por año, agrupadas por Total/Hombres/Mujeres.
+    - tipo "distribucion": barras agrupadas por categoría (un año) o apiladas al 100% (por año).
+    - Si todas las categorías traen `orden` se respeta; si no, se ordenan por valor.
+
+  Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
   resultante es un solo archivo que funciona con doble clic (sin servidor).
   Si cambias el JSON, vuelve a renderizar.
 
@@ -164,13 +172,44 @@ format:
     #ene .tip thead th { white-space: normal; vertical-align: bottom; }
     #ene .tip td small { display: block; margin-left: 0; }
   }
+
+  /* ---------- Pestañas y vista anual ---------- */
+  #ene [hidden] { display: none !important; }
+  #ene .tabs { display: flex; gap: .25rem; margin: 1.25rem 0 0; border-bottom: 2px solid var(--linea); }
+  #ene .tabs button {
+    background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px;
+    padding: .6rem 1.1rem; font-weight: 600; cursor: pointer; color: var(--suave); border-radius: 4px 4px 0 0;
+  }
+  #ene .tabs button:hover { background: var(--marino-claro); }
+  #ene .tabs button[aria-selected="true"] { color: var(--marino); border-bottom-color: var(--marino); }
+  #ene .tabs button:focus-visible { outline: 2px solid var(--marino); outline-offset: -2px; }
+
+  #ene .grupo > label { font-size: .85rem; font-weight: 600; }
+  #ene .grupo select {
+    padding: .38rem .6rem; font-size: .9rem; min-width: 7rem;
+    border: 1px solid #9fb0b9; border-radius: 4px; background: #fff; cursor: pointer;
+  }
+  #ene .grupo select:focus-visible { outline: 2px solid var(--marino); outline-offset: 1px; }
+  #ene .leyenda .it { display: inline-flex; align-items: center; gap: .45rem; font-size: .88rem; padding: .1rem .5rem .1rem 0; }
+  #ene .leyenda .it .sw { border-radius: 2px; }
+  #ene .pista .rayado {
+    display: inline-block; width: .8rem; height: .7rem; vertical-align: -1px; margin: 0 .2rem 0 .1rem;
+    background: repeating-linear-gradient(45deg, #51636f 0 2px, #fff 2px 4px); border: 1px solid #51636f;
+  }
 </style>
 
 <div id="ene" lang="es">
   <header class="ene-cab">
     <h1>Indicadores del mercado laboral</h1>
-    <p>Elige un indicador para ver su evolución.</p>
+    <p>Elige la periodicidad y un indicador para explorar los datos.</p>
   </header>
+
+  <div class="tabs" role="tablist" aria-label="Periodicidad de los indicadores">
+    <button type="button" role="tab" id="ene-tab-trim" data-tab="trim" aria-selected="true" aria-controls="ene-tp-trim">Trimestrales</button>
+    <button type="button" role="tab" id="ene-tab-anual" data-tab="anual" aria-selected="false" aria-controls="ene-tp-anual" tabindex="-1">Anuales</button>
+  </div>
+
+  <div id="ene-tp-trim" role="tabpanel" aria-labelledby="ene-tab-trim">
 
   <div class="ene-ind">
     <label for="ene-ind">Indicadores</label>
@@ -213,11 +252,72 @@ format:
   </section>
 
   <footer id="ene-pie"></footer>
+  </div>
+
+  <div id="ene-tp-anual" role="tabpanel" aria-labelledby="ene-tab-anual" hidden>
+    <div class="ene-ind">
+      <label for="ea-ind">Indicadores</label>
+      <select id="ea-ind"></select>
+    </div>
+
+    <section class="panel" aria-labelledby="ea-titulo">
+      <div class="barra">
+        <div class="grupo" role="group" aria-labelledby="ea-lbl-terr">
+          <span id="ea-lbl-terr">Región</span>
+          <div class="seg" id="ea-terr"></div>
+        </div>
+        <div class="grupo" id="ea-g-per" role="group" aria-labelledby="ea-lbl-per">
+          <span id="ea-lbl-per">Período</span>
+          <div class="seg" id="ea-per"></div>
+        </div>
+        <div class="grupo" id="ea-g-vista" role="group" aria-labelledby="ea-lbl-vista" hidden>
+          <span id="ea-lbl-vista">Gráfico</span>
+          <div class="seg" id="ea-vista"></div>
+        </div>
+        <div class="grupo" id="ea-g-ano" hidden>
+          <label for="ea-ano">Año</label>
+          <select id="ea-ano"></select>
+        </div>
+        <div class="grupo" id="ea-g-sexo" role="group" aria-labelledby="ea-lbl-sexo" hidden>
+          <span id="ea-lbl-sexo">Población</span>
+          <div class="seg" id="ea-sexo"></div>
+        </div>
+      </div>
+
+      <div class="encab">
+        <h2 id="ea-titulo"></h2>
+        <p id="ea-sub"></p>
+      </div>
+
+      <div class="fila-ley">
+        <div class="leyenda" id="ea-ley" role="group" aria-label="Series visibles"></div>
+        <button type="button" class="btn" id="ea-png">Descargar imagen (PNG)</button>
+      </div>
+
+      <div class="graf" id="ea-graf" tabindex="0" role="group"
+           aria-label="Gráfico de barras. Usa las flechas del teclado para recorrer las barras."></div>
+
+      <p class="pista" id="ea-pista"></p>
+      <p class="sr" id="ea-live" role="status" aria-live="polite"></p>
+
+      <details class="tabla">
+        <summary>Ver datos en tabla</summary>
+        <div class="acciones"><button type="button" class="btn" id="ea-xlsx">Exportar a Excel</button></div>
+        <div class="scroll" id="ea-tabla"></div>
+      </details>
+    </section>
+
+    <footer id="ea-pie"></footer>
+  </div>
 </div>
 
 <!-- Datos: se incrustan al renderizar (ver nota al inicio del documento) -->
 <script type="application/json" id="d-ene">
 {{< include data/json/ene_indicadores.json >}}
+</script>
+
+<script type="application/json" id="d-ene-anual">
+{{< include data/json/ene_indicadores_anuales.json >}}
 </script>
 
 <script>
@@ -884,6 +984,13 @@ format:
     if (h !== state.ind && datos.has(h)) elegirIndicador(h, { actualizarHash: false });
   });
 
+  // Utilidades y configuración compartidas con la pestaña «Anuales» (script siguiente)
+  window.ENE_UTIL = {
+    esc, nf0, nf1, nfEje, esTasa, ticksNice, ordenar, fmtValor, fmtDif, envolver, descargarBlob, crearZip,
+    XML, NS, ESTILOS, celdaTxt, celdaNum, colLetra,
+    NOMBRES, COLORES, COLOR_OTRO, ORDEN_SERIES, ORDEN_TERR, ORDEN_IND, FUENTE_IMAGEN
+  };
+
   /* ---------- Inicio ---------- */
   $("ene-pie").textContent =
     "Cada punto es un trimestre móvil. La variación mensual compara con el trimestre móvil anterior (un mes antes) y la anual con el de 12 meses antes; " +
@@ -891,6 +998,774 @@ format:
   llenarIndicadores();
   const inicial = location.hash.slice(1);
   elegirIndicador(datos.has(inicial) ? inicial : indicadores[0], { actualizarHash: false });
+})();
+</script>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const U = window.ENE_UTIL;
+  if (!U) {
+    $("ene-tp-anual").innerHTML = `<p class="aviso">No se pudo iniciar la vista anual porque falló la carga del módulo trimestral.</p>`;
+    return;
+  }
+  const { esc, nf0, nf1, nfEje, esTasa, ticksNice, ordenar, fmtValor, fmtDif, envolver,
+          descargarBlob, crearZip, XML, NS, ESTILOS, celdaTxt, celdaNum, colLetra,
+          COLORES, COLOR_OTRO, ORDEN_SERIES, ORDEN_TERR, ORDEN_IND, FUENTE_IMAGEN } = U;
+
+  /* ---------- Configuración (edita aquí) ---------- */
+  // Nombres de los indicadores trimestrales (se reutilizan) más los de distribución.
+  const NOMBRES = {
+    ...U.NOMBRES,
+    ciuo_1d: "Ocupados por grupo ocupacional (CIUO-08, 1 dígito)",
+    nivel_edu: "Nivel educacional (CINE 2011, 1 dígito)"
+  };
+  const ORDEN_IND_A = [...ORDEN_IND, "ciuo_1d", "nivel_edu"];
+  // Filtros de período, en años hacia atrás desde el último dato (solo indicadores de totales y tasas)
+  const PERIODOS = [
+    { id: "5", anos: 5, etq: "5 años" },
+    { id: "10", anos: 10, etq: "10 años" },
+    { id: "todo", anos: Infinity, etq: "Serie completa" }
+  ];
+  const PERIODO_INICIAL = "10";
+  const VISTAS = [{ id: "agrupadas", etq: "Agrupadas" }, { id: "apiladas", etq: "Apiladas 100%" }];
+  // Colores de las categorías en las barras apiladas (en el orden en que se apilan)
+  const PALETA = ["#1C2E5E", "#41D8CF", "#4142D9", "#E69F00", "#CC79A7", "#009E73",
+                  "#D55E00", "#56B4E9", "#8C564B", "#BCBD22", "#7F3C8D", "#E7298A"];
+  const COLOR_RESIDUAL = "#aab6bd";
+  // Categorías "residuales": van siempre al final cuando las categorías se ordenan por valor
+  const RESIDUAL = /^(sin informaci|no sabe|no responde|sin dato)/i;
+  const FAM = "'Ubuntu', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+
+  /* ---------- Utilidades ---------- */
+  const nombreInd = (ind) => NOMBRES[ind] ?? ind;
+  const colorDe = (cat) => COLORES[cat] ?? COLOR_OTRO;
+  const clave = (cat, grupo, ano) => `${cat}|${grupo ?? ""}|${ano}`;
+  const f1 = (n) => n.toFixed(1);
+  const ctx = document.createElement("canvas").getContext?.("2d") ?? null;
+  const medir = (t, px, peso = 400) => {
+    if (!ctx) return String(t).length * px * 0.55;
+    ctx.font = `${peso} ${px}px ${FAM}`;
+    return ctx.measureText(t).width;
+  };
+  function lineasEtq(texto, ancho, px, max = 3) {
+    let l = envolver(texto, ancho, (t) => medir(t, px));
+    if (l.length > max) { l = l.slice(0, max); l[max - 1] = l[max - 1].replace(/.{0,2}$/, "") + "…"; }
+    return l;
+  }
+  const colorTexto = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.62 ? "#12263a" : "#ffffff";
+  };
+
+  /* ---------- Datos ---------- */
+  let crudo = [];
+  try { crudo = JSON.parse($("d-ene-anual").textContent); } catch (e) { console.error("JSON anual inválido", e); }
+  if (!Array.isArray(crudo)) crudo = [];
+
+  // datos: indicador -> { tipo, variable, terr: Map(territorio -> { filas, idx, grupos, anos, cats }) }
+  const datos = new Map(), nombreTerr = new Map();
+  for (const r of crudo) {
+    if (!datos.has(r.indicador)) {
+      datos.set(r.indicador, { tipo: r.tipo || (r.grupo != null ? "distribucion" : "serie"), variable: r.variable ?? null, terr: new Map() });
+    }
+    const d = datos.get(r.indicador);
+    if (!d.terr.has(r.territorio)) d.terr.set(r.territorio, { filas: [], idx: new Map(), grupos: new Map() });
+    const t = d.terr.get(r.territorio);
+    nombreTerr.set(r.territorio, r.territorio_nombre || r.territorio);
+    const f = { ano: Number(r.ano), cat: r.categoria, grupo: r.grupo ?? null, v: r.estimacion ?? null, flag: r.flag ?? null };
+    t.filas.push(f);
+    t.idx.set(clave(f.cat, f.grupo, f.ano), f);
+    if (f.grupo != null && !t.grupos.has(f.grupo)) {
+      t.grupos.set(f.grupo, { grupo: f.grupo, nombre: r.grupo_nombre ?? String(f.grupo), orden: r.orden ?? null });
+    }
+  }
+  for (const d of datos.values()) for (const t of d.terr.values()) {
+    t.anos = [...new Set(t.filas.map((f) => f.ano))].sort((a, b) => a - b);
+    t.cats = ordenar([...new Set(t.filas.map((f) => f.cat))], ORDEN_SERIES);
+  }
+  const territorios = ordenar([...nombreTerr.keys()], ORDEN_TERR);
+  const indicadores = ordenar([...datos.keys()], ORDEN_IND_A);
+
+  /* ---------- Referencias y estado ---------- */
+  const elInd = $("ea-ind"), elTerr = $("ea-terr"), elPer = $("ea-per"), elVista = $("ea-vista");
+  const elAno = $("ea-ano"), elSexo = $("ea-sexo");
+  const gPer = $("ea-g-per"), gVista = $("ea-g-vista"), gAno = $("ea-g-ano"), gSexo = $("ea-g-sexo");
+  const elTitulo = $("ea-titulo"), elSub = $("ea-sub"), elLey = $("ea-ley");
+  const elGraf = $("ea-graf"), elPista = $("ea-pista"), elLive = $("ea-live"), elTabla = $("ea-tabla");
+  const btnXlsx = $("ea-xlsx"), btnPng = $("ea-png");
+
+  if (!indicadores.length) {
+    $("ene-tp-anual").querySelector(".panel").innerHTML =
+      `<p class="aviso">No se encontraron datos anuales. Revisa que exista data/json/ene_indicadores_anuales.json y vuelve a renderizar el documento.</p>`;
+    $("ene-tp-anual").querySelector(".ene-ind").hidden = true;
+    return;
+  }
+
+  const state = { ind: null, terr: null, per: PERIODO_INICIAL, vista: "agrupadas", ano: null, sexo: "Total", ocultas: new Set(), cur: null };
+  let geo = null, tip = null, cursorG = null, svgEl = null;
+
+  /* ---------- Orden de categorías ---------- */
+  // Si TODAS las categorías tienen `orden`, se respeta (variables ordinales: nivel educacional,
+  // grupo ocupacional). Si alguna no lo tiene, se ordenan por valor (de mayor a menor)
+  // y las categorías "residuales" van al final.
+  function ordenarGrupos(t, valor) {
+    const gs = [...t.grupos.values()];
+    const ordinal = gs.every((g) => g.orden != null);
+    const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, "es");
+    return gs.sort((a, b) => {
+      if (ordinal) return a.orden - b.orden || porNombre(a, b);
+      const ra = RESIDUAL.test(a.nombre), rb = RESIDUAL.test(b.nombre);
+      if (ra !== rb) return ra ? 1 : -1;
+      return valor(b) - valor(a) || porNombre(a, b);
+    });
+  }
+  function mediaGrupo(t, sexo, grupo) {
+    let s = 0, n = 0;
+    for (const a of t.anos) { const v = t.idx.get(clave(sexo, grupo, a))?.v; if (v != null) { s += v; n++; } }
+    return n ? s / n : -1;
+  }
+  function colorGrupos(grupos) {
+    const m = new Map();
+    let i = 0;
+    for (const g of grupos) m.set(g.grupo, RESIDUAL.test(g.nombre) ? COLOR_RESIDUAL : PALETA[i++ % PALETA.length]);
+    return m;
+  }
+
+  /* ---------- Contexto ---------- */
+  function contexto() {
+    const d = datos.get(state.ind), t = d?.terr.get(state.terr);
+    if (!t) return null;
+    const dist = d.tipo === "distribucion";
+    const c = { d, t, dist, anos: t.anos, cats: t.cats, pct: dist || esTasa(state.ind) };
+    if (!dist) {
+      const p = PERIODOS.find((x) => x.id === state.per) ?? PERIODOS[1];
+      c.kind = "barras";
+      c.anosVis = p.anos === Infinity ? t.anos : t.anos.slice(-p.anos);
+      c.visibles = t.cats.filter((k) => !state.ocultas.has(k));
+    } else if (state.vista === "apiladas" && t.anos.length > 1) {
+      c.kind = "apiladas";
+      c.sexo = t.cats.includes(state.sexo) ? state.sexo : t.cats[0];
+      c.grupos = ordenarGrupos(t, (g) => mediaGrupo(t, c.sexo, g.grupo));
+      c.colorG = colorGrupos(c.grupos);
+    } else {
+      c.kind = "agrupadas";
+      c.ano = t.anos.includes(state.ano) ? state.ano : t.anos[t.anos.length - 1];
+      c.visibles = t.cats.filter((k) => !state.ocultas.has(k));
+      const ref = t.cats.includes("Total") ? "Total" : t.cats[0];
+      c.grupos = ordenarGrupos(t, (g) => t.idx.get(clave(ref, g.grupo, c.ano))?.v ?? -1);
+    }
+    return c;
+  }
+
+  /* ---------- Tooltip (contenido) ---------- */
+  const celdaDif = (d) => d ? `<td>${d.txt}${d.sub ? `<small>${d.sub}</small>` : ""}</td>` : `<td class="nd">s/d</td>`;
+  function tipHtml(t1, t2, colSerie, colVal, filas, pct) {
+    return `<span class="t1">${esc(t1)}</span><span class="t2">${esc(t2)}</span>` +
+      `<table><thead><tr><th scope="col">${esc(colSerie)}</th><th scope="col">${esc(colVal)}</th><th scope="col">Var. anual</th></tr></thead><tbody>` +
+      filas.map((f) =>
+        `<tr><th scope="row"><span class="sw" style="--c:${f.color}"></span>${esc(f.nombre)}</th>` +
+        (f.v == null ? `<td class="nd">s/d</td>` : `<td>${fmtValor(f.v, pct)}</td>`) + celdaDif(f.d) + `</tr>` +
+        (f.flag ? `<tr class="fl${f.flag === "No fiable" ? " nf" : ""}"><td colspan="3">\u26A0 ${esc(f.flag)}</td></tr>` : "")
+      ).join("") + `</tbody></table>`;
+  }
+  function liveTxt(titulo, filas, pct) {
+    const dic = (d) => (d ? `${d.txt}${d.sub ? " (" + d.sub + ")" : ""}` : "sin dato");
+    return `${titulo}. ` + filas.map((f) =>
+      `${f.nombre}: ${fmtValor(f.v, pct)}, respecto del año anterior ${dic(f.d)}` + (f.flag ? `, dato ${f.flag.toLowerCase()}` : "")
+    ).join(". ");
+  }
+
+  /* ---------- Dibujo ---------- */
+  const DEFS = `<defs><pattern id="ea-rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+    `<line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-width="2.4"/></pattern></defs>`;
+  // Barra rectangular; si el dato es poco fiable o no fiable se superpone un rayado
+  function barra(x, y, w, h, col, flag, borde) {
+    if (!(w > 0) || !(h > 0)) return "";
+    const a = `x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}"`;
+    return `<rect ${a} fill="${col}"${borde ? ` stroke="#fff" stroke-width="1"` : ""}/>` +
+      (flag ? `<rect ${a} fill="url(#ea-rayas)"/>` : "");
+  }
+
+  // Columnas: un grupo de barras por año (totales y tasas)
+  function construirBarras(c, W, H) {
+    const m = { t: 14, r: 12, b: 40, l: W < 560 ? 54 : 66 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const anos = c.anosVis, ser = c.visibles, n = anos.length, k = ser.length;
+    const reg = (cat, a) => c.t.idx.get(clave(cat, null, a));
+    const todos = [];
+    for (const a of anos) for (const s of ser) { const r = reg(s, a); if (r && r.v != null) todos.push(r.v); }
+    if (!todos.length) return null;
+    const yMin = Math.min(0, ...todos), yMax = Math.max(...todos);
+    const yt = ticksNice(yMin, yMax > yMin ? yMax : yMin + 1);
+    const y0 = yt[0], y1 = yt[yt.length - 1];
+    const Y = (v) => m.t + ih - ((v - y0) / (y1 - y0)) * ih;
+    const slot = iw / n, gw = Math.min(slot * 0.82, k * 46), bw = gw / k;
+    const fmtEje = (v) => (c.pct ? `${nfEje.format(v * 100)}%` : nf0.format(v));
+
+    let marcas = DEFS;
+    for (const v of yt) {
+      const y = Y(v);
+      marcas += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="#e1e8eb" stroke-width="1"/>` +
+        `<text x="${m.l - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="#51636f">${fmtEje(v)}</text>`;
+    }
+    marcas += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9fb0b9" stroke-width="1"/>`;
+    const paso = Math.max(1, Math.ceil(40 / slot));
+    anos.forEach((a, i) => {
+      const cx = m.l + slot * (i + 0.5);
+      if ((n - 1 - i) % paso === 0) {
+        marcas += `<line x1="${cx}" x2="${cx}" y1="${m.t + ih}" y2="${m.t + ih + 5}" stroke="#9fb0b9"/>` +
+          `<text x="${cx}" y="${m.t + ih + 20}" text-anchor="middle" font-size="12" fill="#51636f">${a}</text>`;
+      }
+      ser.forEach((s, j) => {
+        const r = reg(s, a);
+        if (!r || r.v == null) return;
+        const x = m.l + slot * i + (slot - gw) / 2 + j * bw;
+        const ya = Y(r.v), yb = Y(0);
+        marcas += barra(x + 1, Math.min(ya, yb), Math.max(1, bw - 2), Math.abs(yb - ya), colorDe(s), r.flag);
+      });
+    });
+
+    const info = (i) => {
+      const a = anos[i];
+      const filas = ser.map((s) => {
+        const r = reg(s, a), v = r?.v ?? null;
+        return { color: colorDe(s), nombre: s, v, flag: r?.flag ?? null, d: fmtDif(v, reg(s, a - 1)?.v ?? null, c.pct) };
+      });
+      return { html: tipHtml("Año", String(a), "Serie", c.pct ? "Tasa" : "Total", filas, c.pct), live: liveTxt(`Año ${a}`, filas, c.pct) };
+    };
+    return { marcas, H, geo: {
+      eje: "x", W, H, m, n, info,
+      slotDe: (px) => Math.min(n - 1, Math.max(0, Math.floor((px - m.l) / slot))),
+      banda: (i) => ({ x: m.l + slot * i, y: m.t, w: slot, h: ih }),
+      ancla: (i) => m.l + slot * (i + 0.5),
+      capa: { x: m.l, y: m.t, w: iw, h: ih }
+    } };
+  }
+
+  // Barras horizontales agrupadas: una fila por categoría, una barra por serie (Total/Hombres/Mujeres)
+  function construirAgrupadas(c, W) {
+    const px = W < 560 ? 11 : 12;
+    const lblW = Math.round(W < 560 ? W * 0.38 : Math.min(300, W * 0.3));
+    const m = { t: 8, r: 16, b: 34, l: lblW + 10 };
+    const iw = W - m.l - m.r;
+    const ser = c.visibles, k = ser.length, bh = W < 560 ? 12 : 14, gap = 3;
+    const hBarras = k * bh + (k - 1) * gap;
+    const reg = (cat, g, a = c.ano) => c.t.idx.get(clave(cat, g, a));
+    const filas = [];
+    let y = m.t;
+    for (const g of c.grupos) {
+      const lin = lineasEtq(g.nombre, lblW - 6, px);
+      const h = Math.max(hBarras + 14, lin.length * (px + 3) + 10);
+      filas.push({ g, lin, y, h });
+      y += h;
+    }
+    const H = Math.ceil(y + m.b);
+    const todos = [];
+    for (const f of filas) for (const s of ser) { const r = reg(s, f.g.grupo); if (r && r.v != null) todos.push(r.v); }
+    if (!todos.length) return null;
+    const xt = ticksNice(0, Math.max(...todos) * 1.15 || 1);
+    const x0 = xt[0], x1 = xt[xt.length - 1];
+    const X = (v) => m.l + ((v - x0) / (x1 - x0)) * iw;
+
+    let marcas = DEFS;
+    for (const v of xt) {
+      const x = X(v);
+      marcas += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${y}" stroke="#e1e8eb" stroke-width="1"/>` +
+        `<text x="${x}" y="${y + 18}" text-anchor="middle" font-size="12" fill="#51636f">${nfEje.format(v * 100)}%</text>`;
+    }
+    for (const f of filas) {
+      marcas += `<line x1="0" x2="${W}" y1="${f.y + f.h}" y2="${f.y + f.h}" stroke="#edf1f3" stroke-width="1"/>`;
+      const ty = f.y + (f.h - f.lin.length * (px + 3)) / 2 + px;
+      marcas += f.lin.map((l, i) =>
+        `<text x="${m.l - 8}" y="${f1(ty + i * (px + 3))}" text-anchor="end" font-size="${px}" fill="#12263a">${esc(l)}</text>`).join("");
+      const top = f.y + (f.h - hBarras) / 2;
+      ser.forEach((s, j) => {
+        const r = reg(s, f.g.grupo);
+        if (!r || r.v == null) return;
+        const by = top + j * (bh + gap);
+        marcas += barra(X(0), by, X(r.v) - X(0), bh, colorDe(s), r.flag) +
+          `<text x="${f1(X(r.v) + 4)}" y="${f1(by + bh - 3)}" font-size="11" fill="#51636f">${fmtValor(r.v, true)}</text>`;
+      });
+    }
+    marcas += `<line x1="${X(0)}" x2="${X(0)}" y1="${m.t}" y2="${y}" stroke="#9fb0b9" stroke-width="1"/>`;
+
+    const info = (i) => {
+      const f = filas[i];
+      const lista = ser.map((s) => {
+        const r = reg(s, f.g.grupo), v = r?.v ?? null;
+        return { color: colorDe(s), nombre: s, v, flag: r?.flag ?? null, d: fmtDif(v, reg(s, f.g.grupo, c.ano - 1)?.v ?? null, true) };
+      });
+      return { html: tipHtml(`Año ${c.ano}`, f.g.nombre, "Serie", "Porcentaje", lista, true), live: liveTxt(f.g.nombre, lista, true) };
+    };
+    return { marcas, H, geo: {
+      eje: "y", W, H, m, n: filas.length, info,
+      slotDe: (_px, py) => { const i = filas.findIndex((f) => py < f.y + f.h); return i < 0 ? filas.length - 1 : i; },
+      banda: (i) => ({ x: 0, y: filas[i].y, w: W, h: filas[i].h }),
+      ancla: (i) => filas[i].y + filas[i].h / 2,
+      capa: { x: 0, y: m.t, w: W, h: y - m.t }
+    } };
+  }
+
+  // Barras horizontales apiladas al 100%: una fila por año, un segmento por categoría
+  function construirApiladas(c, W) {
+    const m = { t: 8, r: 14, b: 34, l: 50 };
+    const iw = W - m.l - m.r;
+    const rowH = W < 560 ? 26 : 30, bh = rowH - 8;
+    const anos = c.anos, n = anos.length;
+    const H = m.t + n * rowH + m.b;
+    const X = (v) => m.l + v * iw;
+    const reg = (g, a) => c.t.idx.get(clave(c.sexo, g, a));
+    let marcas = DEFS, hay = false;
+    for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+      marcas += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${m.t + n * rowH}" stroke="#e1e8eb" stroke-width="1"/>` +
+        `<text x="${X(v)}" y="${m.t + n * rowH + 18}" text-anchor="middle" font-size="12" fill="#51636f">${v * 100}%</text>`;
+    }
+    anos.forEach((a, i) => {
+      const y = m.t + i * rowH;
+      marcas += `<text x="${m.l - 8}" y="${f1(y + rowH / 2 + 4)}" text-anchor="end" font-size="12" fill="#51636f">${a}</text>`;
+      let acum = 0;
+      for (const g of c.grupos) {
+        const r = reg(g.grupo, a);
+        if (!r || r.v == null || r.v <= 0) continue;
+        hay = true;
+        const col = c.colorG.get(g.grupo), w = r.v * iw;
+        marcas += barra(X(acum), y + 4, w, bh, col, r.flag, true);
+        if (w >= 40) {
+          marcas += `<text x="${f1(X(acum) + w / 2)}" y="${f1(y + 4 + bh / 2 + 4)}" text-anchor="middle" font-size="11" font-weight="600" ` +
+            `fill="${colorTexto(col)}">${w >= 60 ? nf1.format(r.v * 100) : nf0.format(r.v * 100)}%</text>`;
+        }
+        acum += r.v;
+      }
+    });
+    if (!hay) return null;
+
+    const info = (i) => {
+      const a = anos[i];
+      const lista = c.grupos.map((g) => {
+        const r = reg(g.grupo, a), v = r?.v ?? null;
+        return { color: c.colorG.get(g.grupo), nombre: g.nombre, v, flag: r?.flag ?? null, d: fmtDif(v, reg(g.grupo, a - 1)?.v ?? null, true) };
+      });
+      return { html: tipHtml(c.sexo, `Año ${a}`, "Categoría", "Porcentaje", lista, true), live: liveTxt(`${c.sexo}, año ${a}`, lista, true) };
+    };
+    return { marcas, H, geo: {
+      eje: "y", W, H, m, n, info,
+      slotDe: (_px, py) => Math.min(n - 1, Math.max(0, Math.floor((py - m.t) / rowH))),
+      banda: (i) => ({ x: 0, y: m.t + i * rowH, w: W, h: rowH }),
+      ancla: (i) => m.t + i * rowH + rowH / 2,
+      capa: { x: 0, y: m.t, w: W, h: n * rowH }
+    } };
+  }
+
+  const construir = (c, W, Hbarras) =>
+    c.kind === "barras" ? construirBarras(c, W, Hbarras ?? (W < 560 ? 290 : 380))
+    : c.kind === "agrupadas" ? construirAgrupadas(c, W) : construirApiladas(c, W);
+
+  function subtitulo(c) {
+    const nt = nombreTerr.get(state.terr) ?? state.terr;
+    if (c.kind === "barras") {
+      const a0 = c.anosVis[0], a1 = c.anosVis[c.anosVis.length - 1];
+      return `${nt}. ${c.pct ? "Porcentaje" : "Personas"}. ${a0 === a1 ? `Año ${a0}` : `Años ${a0} a ${a1}`}.`;
+    }
+    if (c.kind === "agrupadas") return `${nt}. Distribución porcentual por categoría, ${c.ano}.`;
+    return `${nt}. ${c.sexo}. Composición porcentual por año; cada barra suma 100%.`;
+  }
+  const itemsLeyenda = (c) => c.kind === "apiladas"
+    ? c.grupos.map((g) => ({ nombre: g.nombre, color: c.colorG.get(g.grupo) }))
+    : c.visibles.map((k) => ({ nombre: k, color: colorDe(k) }));
+
+  function leyendaHtml(c) {
+    if (c.kind === "apiladas") {
+      return c.grupos.map((g) => `<span class="it" style="--c:${c.colorG.get(g.grupo)}"><span class="sw"></span>${esc(g.nombre)}</span>`).join("");
+    }
+    return c.cats.map((cat) =>
+      `<button type="button" data-serie="${esc(cat)}" aria-pressed="${!state.ocultas.has(cat)}" style="--c:${colorDe(cat)}">` +
+      `<span class="sw"></span>${esc(cat)}</button>`).join("");
+  }
+
+  function dibujar() {
+    const c = contexto();
+    btnXlsx.disabled = btnPng.disabled = !c;
+    elTitulo.textContent = nombreInd(state.ind);
+    elLey.innerHTML = ""; elTabla.innerHTML = ""; elGraf.innerHTML = ""; elPista.textContent = "";
+    tip = cursorG = svgEl = geo = null;
+    if (!c) {
+      elSub.textContent = "";
+      elGraf.innerHTML = `<p class="vacio">No hay datos de este indicador para ${esc(nombreTerr.get(state.terr) ?? state.terr)}.</p>`;
+      return;
+    }
+    elSub.textContent = subtitulo(c);
+    elLey.innerHTML = leyendaHtml(c);
+    elGraf.setAttribute("aria-label", c.kind === "barras"
+      ? "Gráfico de barras por año. Usa las flechas del teclado para recorrer los años."
+      : c.kind === "agrupadas"
+        ? "Gráfico de barras agrupadas por categoría. Usa las flechas del teclado para recorrer las categorías."
+        : "Gráfico de barras apiladas al 100% por año. Usa las flechas del teclado para recorrer los años.");
+
+    const W = Math.max(300, Math.floor(elGraf.clientWidth || 820));
+    const g = construir(c, W);
+    if (!g) {
+      elGraf.innerHTML = `<p class="vacio">No hay datos para las series seleccionadas.</p>`;
+      btnXlsx.disabled = btnPng.disabled = true;
+      renderTabla(c);
+      return;
+    }
+    geo = g.geo;
+    const { capa } = geo;
+    elGraf.innerHTML =
+      `<svg viewBox="0 0 ${W} ${g.H}" width="${W}" height="${g.H}" aria-hidden="true" focusable="false">${g.marcas}` +
+      `<g id="ea-cursor"></g><rect id="ea-capa" x="${capa.x}" y="${capa.y}" width="${capa.w}" height="${capa.h}" fill="transparent" style="cursor:pointer"/></svg>` +
+      `<div class="tip" id="ea-tip" hidden></div>`;
+    svgEl = elGraf.querySelector("svg"); cursorG = $("ea-cursor"); tip = $("ea-tip");
+    const que = c.kind === "agrupadas" ? "cada categoría" : "cada año";
+    elPista.innerHTML = `Pasa el cursor sobre el gráfico, tócalo o usa las flechas del teclado para ver ${que}. ` +
+      `Las barras rayadas <span class="rayado"></span> marcan un dato poco fiable o no fiable.`;
+    renderTabla(c);
+    if (state.cur != null && state.cur < geo.n) mostrar(state.cur); else state.cur = null;
+  }
+
+  function mostrar(i) {
+    if (!geo) return;
+    i = Math.min(geo.n - 1, Math.max(0, i));
+    state.cur = i;
+    const b = geo.banda(i);
+    cursorG.innerHTML = `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#0d4a70" fill-opacity=".08" pointer-events="none"/>`;
+    const { html, live } = geo.info(i);
+    tip.innerHTML = html;
+    tip.hidden = false;
+    const aw = tip.offsetWidth || 0, ah = tip.offsetHeight || 0;
+    if (geo.eje === "x") {
+      let left = geo.ancla(i) + 14;
+      if (left + aw > geo.W - 4) left = geo.ancla(i) - 14 - aw;
+      tip.style.left = `${Math.max(4, left)}px`; tip.style.top = "10px";
+    } else {
+      let top = b.y + b.h + 6;
+      if (top + ah > geo.H) top = b.y - ah - 6;
+      top = Math.max(4, Math.min(top, geo.H - ah - 4));
+      tip.style.top = `${top}px`;
+      tip.style.left = `${Math.max(4, Math.min(geo.W - aw - 4, geo.m.l + 10))}px`;
+    }
+    elLive.textContent = live;
+  }
+  function ocultarTip() {
+    state.cur = null;
+    if (tip) tip.hidden = true;
+    if (cursorG) cursorG.innerHTML = "";
+  }
+  function slotDesdePuntero(ev) {
+    const r = svgEl.getBoundingClientRect();
+    const px = (ev.clientX - r.left) * (geo.W / (r.width || geo.W));
+    const py = (ev.clientY - r.top) * (geo.H / (r.height || geo.H));
+    return geo.slotDe(px, py);
+  }
+
+  /* ---------- Tabla alternativa ---------- */
+  function renderTabla(c) {
+    const fl = (r) => r?.flag ? `<span class="fl${r.flag === "No fiable" ? " nf" : ""}">\u26A0 ${esc(r.flag)}</span>` : "";
+    const celda = (r) => `<td class="num">${fl(r)}${fmtValor(r?.v ?? null, c.pct)}</td>`;
+    const cab = (primera, cols) => `<table><thead><tr><th scope="col">${esc(primera)}</th>` +
+      cols.map((x) => `<th scope="col" class="num">${esc(x)}</th>`).join("") + `</tr></thead><tbody>`;
+    let h = "";
+    if (c.kind === "barras") {
+      if (!c.visibles.length) return;
+      h = cab("Año", c.visibles);
+      for (const a of [...c.anosVis].reverse()) {
+        h += `<tr><th scope="row">${a}</th>` + c.visibles.map((k) => celda(c.t.idx.get(clave(k, null, a)))).join("") + `</tr>`;
+      }
+    } else if (c.kind === "agrupadas") {
+      if (!c.visibles.length) return;
+      h = cab(`Categoría (${c.ano})`, c.visibles);
+      for (const g of c.grupos) {
+        h += `<tr><th scope="row">${esc(g.nombre)}</th>` + c.visibles.map((k) => celda(c.t.idx.get(clave(k, g.grupo, c.ano)))).join("") + `</tr>`;
+      }
+    } else {
+      h = cab(`Año (${c.sexo})`, c.grupos.map((g) => g.nombre));
+      for (const a of [...c.anos].reverse()) {
+        h += `<tr><th scope="row">${a}</th>` + c.grupos.map((g) => celda(c.t.idx.get(clave(c.sexo, g.grupo, a)))).join("") + `</tr>`;
+      }
+    }
+    elTabla.innerHTML = h + `</tbody></table>`;
+  }
+
+  /* ---------- Exportar a Excel ---------- */
+  const nombreArchivo = (ext) => `ene_anual_${state.ind}_${state.terr}.${ext}`;
+  function exportarExcel() {
+    const c = contexto();
+    if (!c) return;
+    const cats = c.kind === "apiladas" ? c.cats : c.visibles;
+    if (!cats.length) return;
+    const nombreT = nombreTerr.get(state.terr) ?? state.terr;
+    const est = c.pct ? 3 : 2;
+    const pre = c.dist ? ["Año", "Código", "Categoría"] : ["Año"];
+    const grupos = c.dist ? c.grupos : [null];
+    const anos = c.dist ? c.anos : c.anosVis;
+
+    const enc = [...pre, ...cats, ...cats.map((k) => `Fiabilidad ${k}`)];
+    let filas = `<row r="1">${enc.map((t, i) => celdaTxt(colLetra(i) + 1, t, 1)).join("")}</row>`;
+    let n = 1;
+    for (const a of anos) for (const g of grupos) {
+      n++;
+      let celdas = celdaNum("A" + n, a);
+      if (g) celdas += celdaTxt("B" + n, g.grupo) + celdaTxt("C" + n, g.nombre);
+      let vals = "", flags = "";
+      cats.forEach((cat, j) => {
+        const r = c.t.idx.get(clave(cat, g ? g.grupo : null, a));
+        if (r && r.v != null) vals += celdaNum(colLetra(pre.length + j) + n, r.v, est);
+        if (r && r.flag) flags += celdaTxt(colLetra(pre.length + cats.length + j) + n, r.flag);
+      });
+      filas += `<row r="${n}">${celdas}${vals}${flags}</row>`;
+    }
+    const anchos = [8, ...(c.dist ? [10, 46] : []), ...cats.map(() => 14), ...cats.map(() => 20)];
+    const hojaDatos = XML + `<worksheet ${NS}><sheetViews><sheetView workbookViewId="0">` +
+      `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+      `<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` +
+      `<sheetData>${filas}</sheetData></worksheet>`;
+
+    const info = [
+      ["Indicador", nombreInd(state.ind)],
+      ["Código del indicador", state.ind],
+      ["Región", nombreT],
+      ["Unidad", c.pct ? "Porcentaje (los valores se guardan como proporción y se muestran en %)" : "Personas"],
+      ["Años exportados", `${anos[0]} a ${anos[anos.length - 1]}`],
+      ["Series incluidas", cats.join(", ")],
+      ["Filas", c.dist ? "Una fila por año y categoría; las categorías de un mismo año y serie suman 100%." : "Un año por fila, en orden cronológico."],
+      ["Fiabilidad", "Las columnas «Fiabilidad» indican los datos poco fiables o no fiables; si están vacías, el dato no tiene marca."],
+      ["Exportado el", new Date().toLocaleString("es-CL")]
+    ];
+    const hojaInfo = XML + `<worksheet ${NS}><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="90" customWidth="1"/></cols><sheetData>` +
+      info.map(([k, v], i) => `<row r="${i + 1}">${celdaTxt("A" + (i + 1), k, 1)}${celdaTxt("B" + (i + 1), v)}</row>`).join("") +
+      `</sheetData></worksheet>`;
+
+    const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const blob = crearZip([
+      { nombre: "[Content_Types].xml", contenido: XML + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+        `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        `<Default Extension="xml" ContentType="application/xml"/>` +
+        `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+        `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+        `<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+        `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+      { nombre: "_rels/.rels", contenido: XML + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+        `<Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+      { nombre: "xl/workbook.xml", contenido: XML + `<workbook ${NS} xmlns:r="${REL}"><sheets>` +
+        `<sheet name="Datos" sheetId="1" r:id="rId1"/><sheet name="Información" sheetId="2" r:id="rId2"/></sheets></workbook>` },
+      { nombre: "xl/_rels/workbook.xml.rels", contenido: XML + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+        `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/>` +
+        `<Relationship Id="rId2" Type="${REL}/worksheet" Target="worksheets/sheet2.xml"/>` +
+        `<Relationship Id="rId3" Type="${REL}/styles" Target="styles.xml"/></Relationships>` },
+      { nombre: "xl/styles.xml", contenido: ESTILOS },
+      { nombre: "xl/worksheets/sheet1.xml", contenido: hojaDatos },
+      { nombre: "xl/worksheets/sheet2.xml", contenido: hojaInfo }
+    ]);
+    const nombre = nombreArchivo("xlsx");
+    descargarBlob(blob, nombre);
+    elLive.textContent = `Se generó el archivo ${nombre}.`;
+  }
+  btnXlsx.addEventListener("click", exportarExcel);
+
+  /* ---------- Descargar imagen (PNG) ---------- */
+  function exportarPng() {
+    const c = contexto();
+    if (!c) return;
+    const W = 1100, mg = 28;
+    const g = construir(c, W, 400);
+    if (!g) return;
+    let y = mg, capa = "";
+    for (const l of envolver(nombreInd(state.ind), W - 2 * mg, (t) => medir(t, 22, 700))) {
+      capa += `<text x="${mg}" y="${y + 22}" font-size="22" font-weight="700" fill="#12263a">${esc(l)}</text>`;
+      y += 28;
+    }
+    y += 4;
+    capa += `<text x="${mg}" y="${y + 14}" font-size="14" fill="#51636f">${esc(subtitulo(c))}</text>`;
+    y += 30;
+    let x = mg;
+    for (const it of itemsLeyenda(c)) {
+      const w = 18 + medir(it.nombre, 14) + 26;
+      if (x > mg && x + w > W - mg) { x = mg; y += 22; }
+      capa += `<circle cx="${x + 6}" cy="${y + 8}" r="6" fill="${it.color}"/>` +
+        `<text x="${x + 18}" y="${y + 13}" font-size="14" fill="#12263a">${esc(it.nombre)}</text>`;
+      x += w;
+    }
+    y += 30;
+    capa += `<g transform="translate(0 ${y})">${g.marcas}</g>`;
+    y += g.H;
+    if (g.marcas.includes("url(#ea-rayas)")) {
+      capa += `<rect x="${mg}" y="${y + 5}" width="12" height="12" fill="#51636f"/>` +
+        `<rect x="${mg}" y="${y + 5}" width="12" height="12" fill="url(#ea-rayas)"/>` +
+        `<text x="${mg + 18}" y="${y + 16}" font-size="12" fill="#51636f">Dato poco fiable o no fiable</text>`;
+    }
+    capa += `<text x="${W - mg}" y="${y + 16}" text-anchor="end" font-size="12" fill="#51636f">${esc(FUENTE_IMAGEN)}</text>`;
+    const H = y + 32;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FAM}">` +
+      `<rect width="${W}" height="${H}" fill="#ffffff"/>${capa}</svg>`;
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement("canvas");
+      cv.width = W * 2; cv.height = H * 2;
+      const cx = cv.getContext("2d");
+      cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.drawImage(img, 0, 0, cv.width, cv.height);
+      cv.toBlob((blob) => {
+        if (!blob) { elLive.textContent = "No se pudo generar la imagen."; return; }
+        const nombre = nombreArchivo("png");
+        descargarBlob(blob, nombre);
+        elLive.textContent = `Se generó la imagen ${nombre}.`;
+      }, "image/png");
+    };
+    img.onerror = () => { elLive.textContent = "No se pudo generar la imagen."; };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  btnPng.addEventListener("click", exportarPng);
+
+  /* ---------- Controles ---------- */
+  function llenarIndicadores() {
+    const ser = indicadores.filter((i) => datos.get(i).tipo !== "distribucion");
+    const grupos = [
+      ["Personas", ser.filter((i) => !esTasa(i))],
+      ["Tasas", ser.filter(esTasa)],
+      ["Distribuciones", indicadores.filter((i) => datos.get(i).tipo === "distribucion")]
+    ];
+    elInd.innerHTML = grupos.filter(([, l]) => l.length).map(([tit, l]) =>
+      `<optgroup label="${tit}">` + l.map((i) => `<option value="${esc(i)}">${esc(nombreInd(i))}</option>`).join("") + `</optgroup>`).join("");
+  }
+
+  function pintarControles() {
+    elInd.value = state.ind;
+    const d = datos.get(state.ind), dist = d.tipo === "distribucion", t = d.terr.get(state.terr);
+    elTerr.innerHTML = territorios.map((x) =>
+      `<button type="button" data-terr="${esc(x)}" aria-pressed="${x === state.terr}"${d.terr.has(x) ? "" : ` disabled title="Sin datos de este indicador"`}>${esc(nombreTerr.get(x))}</button>`).join("");
+    gPer.hidden = dist;
+    gVista.hidden = !dist;
+    gAno.hidden = !(dist && state.vista === "agrupadas");
+    gSexo.hidden = !(dist && state.vista === "apiladas");
+    elPer.innerHTML = PERIODOS.map((p) =>
+      `<button type="button" data-per="${p.id}" aria-pressed="${p.id === state.per}">${p.etq}</button>`).join("");
+    if (dist && t) {
+      const unAno = t.anos.length < 2;
+      elVista.innerHTML = VISTAS.map((v) =>
+        `<button type="button" data-vista="${v.id}" aria-pressed="${v.id === state.vista}"${v.id === "apiladas" && unAno ? ` disabled title="Se necesita más de un año"` : ""}>${v.etq}</button>`).join("");
+      const ref = t.anos.includes(state.ano) ? state.ano : t.anos[t.anos.length - 1];
+      elAno.innerHTML = [...t.anos].reverse().map((a) => `<option value="${a}"${a === ref ? " selected" : ""}>${a}</option>`).join("");
+      elSexo.innerHTML = t.cats.map((k) =>
+        `<button type="button" data-sexo="${esc(k)}" aria-pressed="${k === (t.cats.includes(state.sexo) ? state.sexo : t.cats[0])}">${esc(k)}</button>`).join("");
+    }
+  }
+
+  function elegirIndicador(ind, { actualizarHash = true } = {}) {
+    if (!datos.has(ind)) return;
+    state.ind = ind;
+    const d = datos.get(ind);
+    if (!state.terr || !d.terr.has(state.terr)) state.terr = territorios.find((x) => d.terr.has(x));
+    state.cur = null;
+    if (d.tipo === "distribucion" && d.terr.get(state.terr)?.anos.length < 2) state.vista = "agrupadas";
+    if (actualizarHash) history.replaceState(null, "", "#a-" + ind);
+    pintarControles();
+    dibujar();
+  }
+
+  elInd.addEventListener("change", () => elegirIndicador(elInd.value));
+  elTerr.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-terr]");
+    if (!b || b.disabled) return;
+    state.terr = b.dataset.terr; state.cur = null; pintarControles(); dibujar();
+  });
+  elPer.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-per]");
+    if (!b) return;
+    state.per = b.dataset.per; state.cur = null; pintarControles(); dibujar();
+  });
+  elVista.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-vista]");
+    if (!b || b.disabled) return;
+    state.vista = b.dataset.vista; state.cur = null; pintarControles(); dibujar();
+  });
+  elAno.addEventListener("change", () => { state.ano = Number(elAno.value); state.cur = null; dibujar(); });
+  elSexo.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-sexo]");
+    if (!b) return;
+    state.sexo = b.dataset.sexo; state.cur = null; pintarControles(); dibujar();
+  });
+  elLey.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-serie]");
+    if (!b) return;
+    const cat = b.dataset.serie, c = contexto();
+    if (state.ocultas.has(cat)) state.ocultas.delete(cat);
+    else if (c && c.visibles && c.visibles.length > 1) state.ocultas.add(cat);   // siempre queda al menos una serie
+    dibujar();
+  });
+
+  elGraf.addEventListener("pointermove", (ev) => {
+    if (!geo || !ev.target.closest("#ea-capa")) return;
+    mostrar(slotDesdePuntero(ev));
+  });
+  elGraf.addEventListener("pointerdown", (ev) => {
+    if (!geo || !ev.target.closest("#ea-capa")) return;
+    mostrar(slotDesdePuntero(ev));
+  });
+  elGraf.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch") ocultarTip(); });
+  elGraf.addEventListener("blur", () => { if (document.activeElement !== elGraf) ocultarTip(); });
+  elGraf.addEventListener("keydown", (ev) => {
+    if (!geo) return;
+    const paso = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
+    if (paso) { ev.preventDefault(); mostrar((state.cur ?? (paso > 0 ? -1 : geo.n)) + paso); }
+    else if (ev.key === "Home") { ev.preventDefault(); mostrar(0); }
+    else if (ev.key === "End") { ev.preventDefault(); mostrar(geo.n - 1); }
+    else if (ev.key === "Escape") { ocultarTip(); }
+  });
+
+  let anchoPrevio = 0;
+  const alRedimensionar = () => {
+    const w = elGraf.clientWidth;
+    if (w && w !== anchoPrevio) { anchoPrevio = w; dibujar(); }
+  };
+  if (window.ResizeObserver) new ResizeObserver(alRedimensionar).observe(elGraf);
+  else window.addEventListener("resize", alRedimensionar);
+
+  window.addEventListener("hashchange", () => {
+    const h = location.hash.slice(1);
+    if (h.startsWith("a-") && h.slice(2) !== state.ind && datos.has(h.slice(2))) elegirIndicador(h.slice(2), { actualizarHash: false });
+  });
+
+  /* ---------- Inicio ---------- */
+  $("ea-pie").textContent =
+    "Cada barra corresponde a un año calendario. La variación anual compara con el año anterior; en tasas y distribuciones las diferencias se expresan en puntos porcentuales (pp). " +
+    "Las barras o segmentos rayados corresponden a datos poco fiables o no fiables (\u26A0). Las categorías sin orden natural se ordenan de mayor a menor valor.";
+  llenarIndicadores();
+  const h0 = location.hash.slice(1);
+  elegirIndicador(h0.startsWith("a-") && datos.has(h0.slice(2)) ? h0.slice(2) : indicadores[0], { actualizarHash: false });
+})();
+</script>
+
+<script>
+/* Pestañas Trimestrales / Anuales */
+(() => {
+  "use strict";
+  const tabs = [...document.querySelectorAll("#ene .tabs [role=tab]")];
+  const hashDe = (id) => id === "anual" ? "#a-" + document.getElementById("ea-ind").value : "#" + document.getElementById("ene-ind").value;
+  function activar(id, { hash = true, foco = false } = {}) {
+    for (const t of tabs) {
+      const on = t.dataset.tab === id;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+      if (on && foco) t.focus();
+    }
+    if (hash) history.replaceState(null, "", hashDe(id));
+  }
+  for (const t of tabs) t.addEventListener("click", () => activar(t.dataset.tab));
+  document.querySelector("#ene .tabs").addEventListener("keydown", (ev) => {
+    const i = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
+    const paso = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+    if (paso) { ev.preventDefault(); activar(tabs[(i + paso + tabs.length) % tabs.length].dataset.tab, { foco: true }); }
+  });
+  const desdeHash = () => {
+    const h = location.hash.slice(1);
+    if (h.startsWith("a-")) activar("anual", { hash: false });
+    else if (h) activar("trim", { hash: false });
+  };
+  window.addEventListener("hashchange", desdeHash);
+  desdeHash();
 })();
 </script>
 ```

@@ -6,7 +6,7 @@ library(jsonlite)
 dir.create("data/json", showWarnings = FALSE, recursive = TRUE)
 
 # --- Diccionarios -------------------------------------------------------------
-sexo_etq       <- c("1" = "Hombres", "2" = "Mujeres")        # verifica la codificación
+sexo_etq       <- c("1" = "Hombres", "2" = "Mujeres")       
 territorio_etq <- c(tarapaca = "Tarapacá", nacional = "Nacional")
 flag_etq       <- c(a = "Poco fiable", b = "No fiable")
 
@@ -18,7 +18,7 @@ etiqueta_trimestre <- function(f) {
   paste0(meses[(m - 2) %% 12 + 1], "-", meses[m %% 12 + 1], " ", y)
 }
 
-# --- Lectura de ambos archivos (ajusta la carpeta si hace falta) ---------------
+# --- Lectura de ambos archivos  ---------------
 archivos <- c("data/ene_tarapaca_fiabilidad.csv", "data/ene_nac_fiabilidad.csv")
 
 d <- read_csv(
@@ -81,4 +81,4 @@ salida <- d |>
 
 write_json(salida, "data/json/ene_indicadores.json",
            dataframe = "rows", na = "null", auto_unbox = TRUE,
-           digits = NA, pretty = FALSE)
+           digits = NA, pretty = TRUE)

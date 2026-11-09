@@ -19,6 +19,7 @@ library(survey)
 # Flags de fiabilidad
 # ---------------------------------------------------------------------------
 
+# Totales: "b" no fiable (n < 60, gl < 9 o CV > 30); "a" poco fiable (CV 15-30); "" fiable
 flag_total <- function(cv, n, gl) {
   dplyr::case_when(
     n < 60 | gl < 9 | cv > 30 ~ "b",
@@ -27,6 +28,8 @@ flag_total <- function(cv, n, gl) {
   )
 }
 
+# Tasas y proporciones: "b" si n < 60 o gl < 9; "a" si el error estándar supera
+# el límite permitido para la magnitud de la estimación; "" fiable
 flag_ratio <- function(estimacion, se, n, gl) {
   limite <- ifelse(
     estimacion < 0.5,
@@ -46,14 +49,42 @@ flag_ratio <- function(estimacion, se, n, gl) {
 
 COLUMNAS_BASE <- c(
   "ano", "edad", "cae_especifico", "ocup_form", "sector",
-  "sexo", "estrato", "fact_anual", "cine11_1d", "cine11_2d", "categoria_ocupacion", "r_p_rev4cl_caenes"
+  "sexo", "estrato", "fact_anual", "cine11_1d", "cine11_2d", "ciso2", "b14_rev4cl_caenes",
+  "plataformas_digitales", "b1"
 )
+
+# Variables que se construyen en crear_dummies() a partir de otras columnas del
+# csv (no existen en el archivo, por lo que no se leen).
+VARIABLES_DERIVADAS <- c("act_economica")
 
 # Columnas a leer: las base, el identificador y las variables categóricas de
 # los indicadores tipo "prop" (se agregan solas al añadir un indicador nuevo).
 columnas_requeridas <- function(id_var) {
   categorias <- unlist(lapply(INDICADORES, function(s) s[["var_categoria"]]))
+  categorias <- setdiff(categorias, VARIABLES_DERIVADAS)
   unique(c(COLUMNAS_BASE, id_var, categorias))
+}
+
+# Glosas de actividad económica a partir de b14_rev4cl_caenes; el resto de los
+# valores se agrupa en "Otros sectores".
+ACTIVIDAD_ECONOMICA <- c(
+  "2"  = "Minería",
+  "3"  = "Industria manufacturera",
+  "6"  = "Construcción",
+  "7"  = "Comercio",
+  "8"  = "Transporte y almacenamiento",
+  "9"  = "Hotelería y servicios de comida",
+  "15" = "Administración pública",
+  "16" = "Enseñanza",
+  "17" = "Salud y asistencia social"
+)
+
+# Mantiene NA donde la variable de origen no existe (años sin dato), para que
+# el indicador se omita en vez de quedar todo en "Otros sectores".
+asignar_act_economica <- function(caenes) {
+  glosa <- unname(ACTIVIDAD_ECONOMICA[as.character(caenes)])
+  data.table::fifelse(is.na(caenes), NA_character_,
+                      data.table::fifelse(is.na(glosa), "Otros sectores", glosa))
 }
 
 # Modifica `dt` por referencia
@@ -71,7 +102,9 @@ crear_dummies <- function(dt, desde = NULL) {
     tns = as.integer(cine11_2d %in% c(34, 35)),
     pro = as.integer(cine11_2d %in% c(46, 56, 64)),
     emtp = as.integer(cine11_2d == 25),
-    ehc = as.integer(cine11_2d == 24)
+    ehc = as.integer(cine11_2d == 24),
+    dig = as.integer(plataformas_digitales == 1),
+    act_economica = asignar_act_economica(b14_rev4cl_caenes)
   )]
   if (!is.null(desde)) dt <- dt[fecha >= as.IDate(desde)]
   dt
@@ -110,14 +143,12 @@ INDICADORES <- list(
   list(id = "t_oi",  tipo = "ratio", num = "oi",  den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación informal"),
   list(id = "t_osi", tipo = "ratio", num = "osi", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación sector informal"),
   list(id = "t_pj",  tipo = "ratio", num = "pj",  den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población joven"),
+  list(id = "t_dpj",  tipo = "ratio", num = "des",  den = "fdt",  filtro = "pj",  etiqueta = "Tasa de desocupación población joven"),  
   list(id = "t_pej", tipo = "ratio", num = "pej", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población en edad de jubilar"),
-  list(id = "t_ehc", tipo = "ratio", num = "oc", den = "pet",  filtro = "ehc",  etiqueta = "Tasa de ocupación población con enseñanza media (H-C)"),
-  list(id = "t_emtp", tipo = "ratio", num = "oc", den = "pet",  filtro = "emtp",  etiqueta = "Tasa de ocupación población con enseñanza media (T-P)"), 
-  list(id = "t_tns", tipo = "ratio", num = "oc", den = "pet",  filtro = "tns",  etiqueta = "Tasa de ocupación población con técnico de nivel superior"),
-  list(id = "t_pro", tipo = "ratio", num = "oc", den = "pet",  filtro = "pro",  etiqueta = "Tasa de ocupación población con grado universitario"),
-  list(id = "cat_ocup", tipo = "prop", var_categoria = "categoria_ocupacion", filtro = "oc",
-       etiqueta = "Distribución ocupados por categoría ocupacional"),
-  list(id = "act_econ", tipo = "prop", var_categoria = "r_p_rev4cl_caenes", filtro = "oc",
+  list(id = "t_dig", tipo = "ratio", num = "dig", den = "oc",  filtro = "oc",  etiqueta = "Tasa de empleo en plataformas digitales"),
+  list(id = "cat_ocup", tipo = "prop", var_categoria = "ciso2", filtro = "oc",
+       etiqueta = "Distribución ocupados por categoría ocupacional (CISO18"),
+  list(id = "act_econ", tipo = "prop", var_categoria = "act_economica", filtro = "oc",
        etiqueta = "Distribución ocupados por actividad económica"),
   list(id = "nivel_edu", tipo = "prop", var_categoria = "cine11_1d", filtro = "oc",
        etiqueta = "Distribución ocupados por nivel educacional"), 
@@ -129,6 +160,7 @@ INDICADORES <- list(
 # Estimadores
 # ---------------------------------------------------------------------------
 
+# Total ponderado de `var` en el universo `filtro`, con CV, n, gl y flag
 estimar_total <- function(diseno, var, filtro, group_vars) {
   var_sym <- rlang::sym(var)
   filtro_sym <- rlang::sym(filtro)
@@ -146,6 +178,7 @@ estimar_total <- function(diseno, var, filtro, group_vars) {
     arrange(across(all_of(group_vars)))
 }
 
+# Razón num/den ponderada en el universo `filtro`, con SE, CV, n, gl y flag
 estimar_ratio <- function(diseno, num, den, filtro, group_vars) {
   num_sym <- rlang::sym(num)
   den_sym <- rlang::sym(den)
@@ -213,6 +246,7 @@ indicador_disponible <- function(spec, dt) {
 # Orquestación
 # ---------------------------------------------------------------------------
 
+# Estima cada indicador disponible (total y por sexo) para un año y los une
 calcular_indicadores <- function(diseno, dt, territorio, por_sexo = TRUE) {
   resultados <- list()
 
@@ -230,6 +264,7 @@ calcular_indicadores <- function(diseno, dt, territorio, por_sexo = TRUE) {
   bind_resultados(resultados, territorio)
 }
 
+# Apila los resultados agregando columnas de indicador, desagregación y territorio
 bind_resultados <- function(resultados, territorio) {
   piezas <- lapply(names(resultados), function(nombre) {
     df <- as.data.table(resultados[[nombre]])

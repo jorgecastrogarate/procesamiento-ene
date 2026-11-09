@@ -10,8 +10,8 @@ id = "01a1791e-2841-d132-7084-715e0c2c2463"
 dashboard_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463"
 direct_url = "https://01a1791e-2841-d132-7084-715e0c2c2463.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463/history"
-deployed_at = "2026-10-28T05:12:09.931Z"
-bundle_id = "01a180ec-13c9-12ba-8c9a-ffa5a3ef59d5"
+deployed_at = "2026-11-05T02:51:21.021Z"
+bundle_id = "01a1a99e-08e2-05bf-f2b5-145236bd577d"
 files = [
     ".posit/publish/ENE-T8A8.toml",
     ".posit/publish/deployments/deployment-U1RC.toml",
@@ -35,6 +35,7 @@ files = [
     "test/data/json/primario.json",
     "test/data/json/subgrupo.json",
     "test/data/json/subgrupo_ppal.json",
+    "test/modulo_ene.qmd",
     "test/www/visor_ciuo_chilevalora.html",
     "www/modulo_ene.html",
     "www/modulo_ocupaciones.html",

@@ -16,12 +16,12 @@ listado_anual <- list.files(
   full.names = TRUE
 )
 
-# --- Variables iniciales para análisis (factor anual: fact_anual)
+# --- Variables iniciales para análisis 
 
 var_iniciales_anual <- c(
-  "idrph", "ano_trimestre", "fact_anual", "estrato", "id_directorio", "conglomerado",
+  "ano_trimestre", "fact_anual", "estrato", "id_directorio", "conglomerado",
   "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico", "b1",
-  "nacionalidad", "cine11_1d", "cine11_2d", "categoria_ocupacion", "r_p_rev4cl_caenes"
+  "nacionalidad", "cine11_1d", "cine11_2d", "ciso2", "r_p_rev4cl_caenes", "b14_rev4cl_caenes", "plataformas_digitales"
 )
 
 # --- Función de lectura ----------------------------------------------------
@@ -63,6 +63,8 @@ ene_anual[, `:=`(
 
 # --- Exportar ---------------------------------------------------------------
 
+# Divide la tabla en histórico (< corte) y actual (>= corte) y guarda ambos
+# CSV en `carpeta`, con el territorio indicado en `sufijo`
 exportar_ene_anual <- function(dt, sufijo, corte = ANO_CORTE, carpeta = "data") {
   dir.create(carpeta, showWarnings = FALSE, recursive = TRUE)
 

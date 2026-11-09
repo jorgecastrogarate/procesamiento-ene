@@ -3,8 +3,7 @@
 library(data.table)
 library(lubridate)
 
-for (w in c("csv")){
-  if (!file.exists(paste(w,""))) {dir.create(paste(w,""))}}
+if (!dir.exists("csv")) dir.create("csv")
 
 link <- "https://www.ine.cl/docs/default-source/ocupacion-y-desocupacion/bbdd/"
 actual <- year(now())
@@ -17,6 +16,7 @@ url <- trim <- ano <- c()
     trim <- append(trim,i)
     ano <- append(ano,y)
   }}
+# Devuelve TRUE si la URL responde (archivo publicado) dentro de `t` segundos
 valid_url <- function(url_in,t=2){
   con <- url(url_in)
   check <- suppressWarnings(try(open.connection(con,open="rt", timeout=t),
@@ -25,6 +25,7 @@ valid_url <- function(url_in,t=2){
   ifelse(is.null(check), TRUE, FALSE)
 }
 
+# Tabla de URLs con su validez; se conservan solo las publicadas
 true <-
   cbind(cbind(cbind(as.data.table(sapply(url,valid_url)),url),ano),trim)
 names(true)[1] <- "valid"
@@ -32,6 +33,7 @@ names(true)[1] <- "valid"
 true <- true[!(true$valid=="FALSE"),]
 destino <- c(paste0("csv/ene-",true$ano,"-",true$trim,".csv"))
 
+# Descarga a csv/ solo los archivos que aún no existen
 for (i in seq_along(true$url)){
   if(!file.exists(destino[i])){
     download.file(url = true$url[i], destfile = destino[i], mode = "wb")
