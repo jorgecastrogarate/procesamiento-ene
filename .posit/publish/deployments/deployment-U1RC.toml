@@ -10,8 +10,8 @@ id = "01a1791e-2841-d132-7084-715e0c2c2463"
 dashboard_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463"
 direct_url = "https://01a1791e-2841-d132-7084-715e0c2c2463.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463/history"
-deployed_at = "2026-11-05T02:51:21.021Z"
-bundle_id = "01a1a99e-08e2-05bf-f2b5-145236bd577d"
+deployed_at = "2026-11-10T04:23:36.733Z"
+bundle_id = "01a1c3b2-4d79-be53-91ff-8b9ead9916e3"
 files = [
     ".posit/publish/ENE-T8A8.toml",
     ".posit/publish/deployments/deployment-U1RC.toml",

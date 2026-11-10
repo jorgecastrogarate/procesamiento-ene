@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="es" xml:lang="es"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.10.18">
+<meta name="generator" content="quarto-1.11.9">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -106,6 +106,13 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
       tab.dispatchEvent(event);
     };
 
+    // In revealjs, arrow keys belong to slide navigation: tabs stay in the Tab
+    // order and activate on focus. Elsewhere tabs use a roving tabindex with
+    // arrow key navigation.
+    var isReveal = function () {
+      return window.document.body.classList.contains("reveal-viewport");
+    };
+
     var focusHandler = function (event) {
       toggle(event.target);
     };
@@ -113,11 +120,148 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
     var getKeyboardFocusableElements = function (element) {
       return [
         ...element.querySelectorAll(
-          'a[href], button, input, textarea, select, details,[tabindex]:not([tabindex="-1"])'
+          'a[href], button, input, textarea, select, summary,[tabindex]:not([tabindex="-1"])'
         ),
       ].filter(
-        (el) => !el.hasAttribute("disabled") && !el.getAttribute("aria-hidden")
+        // Shown elements only, as the browser skips the others: hidden content,
+        // like unselected panels (also of a nested tabset), is not rendered,
+        // and revealjs fragments not yet shown have `visibility: hidden`
+        (el) =>
+          el.getAttribute("tabindex") !== "-1" &&
+          !el.matches(":disabled") &&
+          !el.getAttribute("aria-hidden") &&
+          el.getClientRects().length > 0 &&
+          window.getComputedStyle(el).visibility === "visible"
       );
+    };
+
+    // Tabs set up by tabby, as opposed to other tab widgets in a panel
+    var tabbyTabs = new WeakSet();
+
+    // The tab of a tab or of a tab panel
+    var getTab = function (tabOrPanel) {
+      return tabOrPanel.getAttribute("role") === "tab"
+        ? tabOrPanel
+        : document.getElementById(tabOrPanel.getAttribute("aria-labelledby"));
+    };
+
+    // Selects a tab and focuses the last focusable element of its panel, or
+    // the tab itself if there is none. The panel content is hidden until the
+    // tab is selected. When the panel ends with a nested tabset, its end is
+    // the end of that tabset's last panel, as Tab would reach it.
+    var focusEndOf = function (tab) {
+      toggle(tab);
+      var content = document.querySelector(tab.hash);
+      var last = getKeyboardFocusableElements(content).pop();
+      if (!last) return tab.focus();
+
+      // Outermost tabby tab or tab panel between the last element and this
+      // panel; other tab widgets are ordinary panel content
+      var nestedTab;
+      for (var node = last; node && node !== content; node = node.parentElement) {
+        var role = node.getAttribute("role");
+        var nodeTab =
+          role === "tab" ? node : role === "tabpanel" ? getTab(node) : null;
+        if (nodeTab && tabbyTabs.has(nodeTab)) nestedTab = nodeTab;
+      }
+      var nested = nestedTab && getTabsMap(nestedTab);
+      if (nested) return focusEndOf(nested.tabs[nested.tabs.length - 1]);
+      last.focus();
+    };
+
+    // In revealjs, Tab goes from a tab to its panel content and from the end
+    // of that content to the next tab; Shift+Tab goes the other way. Tabs come
+    // before all panels in the DOM, so the browser alone would go tab to tab.
+    var tabOrderHandler = function (event) {
+      // Leave Tab to controls that handle it themselves, like code editors
+      if (event.key !== "Tab" || event.defaultPrevented) return;
+      var current = event.currentTarget;
+      var onTab = current.getAttribute("role") === "tab";
+      var tab = getTab(current);
+      var map = tab && getTabsMap(tab);
+      if (!map) return;
+
+      var target;
+      if (onTab && !event.shiftKey) {
+        target = getKeyboardFocusableElements(
+          document.querySelector(tab.hash)
+        )[0];
+      } else if (onTab) {
+        var previous = map.tabs[map.index - 1];
+        if (!previous) return;
+        event.preventDefault();
+        focusEndOf(previous);
+        return;
+      } else {
+        var focusables = getKeyboardFocusableElements(current);
+        if (event.shiftKey && event.target === focusables[0]) {
+          target = tab;
+        } else if (
+          !event.shiftKey &&
+          event.target === focusables[focusables.length - 1]
+        ) {
+          target = map.tabs[map.index + 1];
+        }
+      }
+      if (!target) return;
+
+      event.preventDefault();
+      target.focus();
+    };
+
+    // Whether Shift+Tab is being pressed. Focus moves while the key is down, so
+    // this tells focus changes made by Shift+Tab apart from clicks.
+    var shiftTabDown = false;
+    var trackShiftTab = function () {
+      if (trackShiftTab.done) return;
+      trackShiftTab.done = true;
+      document.addEventListener(
+        "keydown",
+        function (event) {
+          shiftTabDown = event.key === "Tab" && event.shiftKey;
+        },
+        true
+      );
+      // A click, or leaving the window (the keyup then goes elsewhere), ends it
+      // too
+      var clear = function () {
+        shiftTabDown = false;
+      };
+      document.addEventListener("keyup", clear, true);
+      document.addEventListener("pointerdown", clear, true);
+      window.addEventListener("blur", clear);
+    };
+
+    // In revealjs, Shift+Tab from after a tabset reaches the content of the
+    // selected panel first, which skips the tabs after it. Start from the end
+    // of the last panel instead, so Shift+Tab is the reverse of Tab. Only for
+    // Shift+Tab: a click in a panel must keep that panel.
+    var backwardEntryHandler = function (event) {
+      var from = event.relatedTarget;
+      var tab = getTab(event.currentTarget);
+      var map = tab && getTabsMap(tab);
+      if (!from || !map || !shiftTabDown) return;
+
+      var tabList = map.tabs[0].closest('[role="tablist"]');
+      var fromInside = Array.prototype.some.call(map.tabs, function (tab) {
+        var content = document.querySelector(tab.hash);
+        return tab === from || (content && content.contains(from));
+      });
+      var fromAfter =
+        from.compareDocumentPosition(tabList) &
+        Node.DOCUMENT_POSITION_PRECEDING;
+      var last = map.tabs[map.tabs.length - 1];
+      var lastContent = document.querySelector(last.hash);
+      if (
+        fromInside ||
+        !fromAfter ||
+        !lastContent ||
+        lastContent.contains(event.target)
+      ) {
+        return;
+      }
+
+      focusEndOf(last);
     };
 
     /**
@@ -134,6 +278,10 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
 
       // remove event listener
       tab.removeEventListener("focus", focusHandler, true);
+      tab.removeEventListener("keydown", tabOrderHandler);
+      content.removeEventListener("keydown", tabOrderHandler);
+      tab.removeEventListener("focusin", backwardEntryHandler);
+      content.removeEventListener("focusin", backwardEntryHandler);
 
       // Remove roles
       tab.removeAttribute("role");
@@ -160,6 +308,7 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
 
       // Add roles
       tab.setAttribute("role", "tab");
+      tabbyTabs.add(tab);
       tab.setAttribute("aria-controls", content.id);
       tab.closest("li").setAttribute("role", "presentation");
       content.setAttribute("role", "tabpanel");
@@ -170,11 +319,19 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
         tab.setAttribute("aria-selected", "true");
       } else {
         tab.setAttribute("aria-selected", "false");
+        if (!isReveal()) tab.setAttribute("tabindex", "-1");
         content.setAttribute("hidden", "hidden");
       }
 
-      // add focus event listender
-      tab.addEventListener("focus", focusHandler);
+      // add focus and Tab order event listeners
+      if (isReveal()) {
+        tab.addEventListener("focus", focusHandler);
+        tab.addEventListener("keydown", tabOrderHandler);
+        content.addEventListener("keydown", tabOrderHandler);
+        tab.addEventListener("focusin", backwardEntryHandler);
+        content.addEventListener("focusin", backwardEntryHandler);
+        trackShiftTab();
+      }
     };
 
     /**
@@ -191,6 +348,7 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
 
       // Hide the tab
       tab.setAttribute("aria-selected", "false");
+      if (!isReveal()) tab.setAttribute("tabindex", "-1");
 
       // Hide the content
       if (!content) return { previousTab: tab };
@@ -210,6 +368,7 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
      */
     var show = function (tab, content) {
       tab.setAttribute("aria-selected", "true");
+      if (!isReveal()) tab.setAttribute("tabindex", "0");
       content.removeAttribute("hidden");
       tab.focus();
     };
@@ -348,27 +507,13 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
         // Add role to wrapper
         tabWrapper.setAttribute("role", "tablist");
 
-        // Add roles to tabs. provide dynanmic tab indexes if we are within reveal
-        var contentTabindexes =
-          window.document.body.classList.contains("reveal-viewport");
-        var nextTabindex = 1;
+        // Add roles to tabs
         Array.prototype.forEach.call(tabs, function (tab) {
-          if (contentTabindexes) {
-            tab.setAttribute("tabindex", "" + nextTabindex++);
-          } else {
-            tab.setAttribute("tabindex", "0");
-          }
+          tab.setAttribute("tabindex", "0");
 
           // Get the tab content
           var content = document.querySelector(tab.hash);
           if (!content) return;
-
-          // set tab indexes for content
-          if (contentTabindexes) {
-            getKeyboardFocusableElements(content).forEach(function (el) {
-              el.setAttribute("tabindex", "" + nextTabindex++);
-            });
-          }
 
           // Setup the tab
           setupTab(tab, content, settings);
@@ -416,7 +561,26 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
         if (!tab.matches(selector + ' [role="tab"]')) return;
 
         // Only run for specific keys
-        if (["Home", "End"].indexOf(event.key) < 0) return;
+        var keys = isReveal()
+          ? ["Home", "End"]
+          : [
+              "ArrowUp",
+              "ArrowDown",
+              "ArrowLeft",
+              "ArrowRight",
+              "Up",
+              "Down",
+              "Left",
+              "Right",
+              "Home",
+              "End",
+            ];
+        if (keys.indexOf(event.key) < 0) return;
+
+        // Keep the key from also scrolling the page or, in revealjs, from
+        // changing slide
+        event.preventDefault();
+        event.stopPropagation();
 
         // Switch tabs
         switchTabs(tab, event.key);
@@ -490,7 +654,7 @@ margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
   Visor de ocupaciones CIUO-08.CL y perfiles ChileValora.
 
   Requiere en data/json/ (los genera datos_a_json.R):
-    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json, ciuo_casen.json, ciuo_enadel.json
+    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json, ENADEL.json (requisitos), ciuo_casen.json, ciuo_enadel.json
 
   Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
   resultante es un solo archivo que funciona con doble clic (sin servidor).
@@ -692,11 +856,31 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
 #cv .leyenda li { display: flex; align-items: center; gap: .4rem; }
 #cv .leyenda i { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; }
 
+#cv .par { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin: 0 0 2rem; }
+#cv .par > .bloque { margin: 0; min-width: 0; }
+#cv .req {
+background: var(--papel); border: 1px solid var(--linea);
+border-top: 4px solid var(--lito); border-radius: 6px; padding: .8rem 1rem 1rem;
+}
+#cv .req ol { list-style: none; margin: 0; padding: 0; counter-reset: r; }
+#cv .req li { counter-increment: r; padding: .5rem 0; border-bottom: 1px solid #edf1f3; font-size: .9rem; }
+#cv .req li:last-child { border-bottom: 0; }
+#cv .req .fila-r { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: .4rem; align-items: baseline; }
+#cv .req .fila-r::before { content: counter(r); color: var(--lito); font-weight: 700; font-size: .8rem; font-variant-numeric: tabular-nums; }
+#cv .req .t { overflow-wrap: anywhere; }
+#cv .req .n { font-weight: 700; color: var(--lito); font-variant-numeric: tabular-nums; }
+#cv .req .barra { display: block; height: 5px; margin: .3rem 0 0 1.8rem; background: var(--lito-claro); border-radius: 3px; overflow: hidden; }
+#cv .req .barra i { display: block; height: 100%; background: var(--lito); }
+#cv .req .error-carga { margin: 0; border-left: 3px solid var(--rojo); background: #fbefee; padding: .5rem .7rem; font-size: .88rem; }
+
 #cv .aviso { border-left: 3px solid var(--rojo); background: #fbefee; padding: .7rem .9rem; margin: 0 0 1.25rem; font-size: .92rem; max-width: 70ch; }
 #cv .vacio h2 { font-size: 1.4rem; margin: 0 0 .5rem; }
 #cv .vacio p { max-width: 62ch; margin: 0 0 .7rem; }
 #cv .vacio .cifras { color: var(--suave); font-size: .92rem; }
 #cv footer { margin-top: 2.5rem; font-size: .8rem; color: var(--suave); max-width: 80ch; }
+@media (max-width: 1100px) {
+#cv .par { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 860px) {
 #cv .cv-cuerpo { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 #cv .cv-nav { position: static; height: auto; max-height: none; }
@@ -712,7 +896,7 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
 <div id="cv" lang="es">
   <header class="cv-cab">
     <h1>Catálogo de ocupaciones CIUO08</h1>
-    <p>Busca una ocupación, revisa qué puestos incluye y cuáles excluye, y consulta los perfiles y competencias laborales asociados.</p>
+    <p>Busca una ocupación, revisa qué puestos incluye y cuáles excluye, y consulta  los perfiles ocupacionales, requisitos, certificaciones y competencias laborales asociados, utilizando información de distintas fuentes.</p>
   </header>
 
   <div class="cv-cuerpo">
@@ -756,6 +940,11 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
 </script>
 <script type="application/json" id="d-sabe">
 [{"ciuo":4211,"glosa_competencia":"Curso cajero","tipo_competencia":"Técnico-cognitiva","menciones":3316},{"ciuo":4211,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":2894},{"ciuo":4211,"glosa_competencia":"Cuadratura de caja","tipo_competencia":"Técnico-cognitiva","menciones":1681},{"ciuo":4211,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":427},{"ciuo":4211,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":343},{"ciuo":4211,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":285},{"ciuo":4211,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":243},{"ciuo":4211,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":229},{"ciuo":4211,"glosa_competencia":"Atender clientes","tipo_competencia":"Técnico-cognitiva","menciones":151},{"ciuo":4211,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":147},{"ciuo":4211,"glosa_competencia":"Atención al público","tipo_competencia":"Técnico-cognitiva","menciones":145},{"ciuo":4211,"glosa_competencia":"Sistemas ERP","tipo_competencia":"Competencia digital avanzada","menciones":144},{"ciuo":4222,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":2082},{"ciuo":4222,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":605},{"ciuo":4222,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":384},{"ciuo":4222,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":368},{"ciuo":4222,"glosa_competencia":"Salesforce","tipo_competencia":"Competencia digital avanzada","menciones":182},{"ciuo":4222,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":139},{"ciuo":4222,"glosa_competencia":"Atender clientes","tipo_competencia":"Técnico-cognitiva","menciones":103},{"ciuo":4222,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":88},{"ciuo":4222,"glosa_competencia":"Atención al público","tipo_competencia":"Técnico-cognitiva","menciones":80},{"ciuo":4222,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":79},{"ciuo":4222,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":76},{"ciuo":4222,"glosa_competencia":"Soporte técnico","tipo_competencia":"Técnico-cognitiva","menciones":74},{"ciuo":4222,"glosa_competencia":"Outlook","tipo_competencia":"Competencia digital básica","menciones":74},{"ciuo":4222,"glosa_competencia":"Marketing digital","tipo_competencia":"Técnico-cognitiva","menciones":60},{"ciuo":4222,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":60},{"ciuo":4222,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":56},{"ciuo":4222,"glosa_competencia":"Habilidades de venta","tipo_competencia":"Técnico-cognitiva","menciones":51},{"ciuo":4222,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":51},{"ciuo":4222,"glosa_competencia":"Excel nivel básico","tipo_competencia":"Competencia digital avanzada","menciones":49},{"ciuo":4224,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":1047},{"ciuo":4224,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":398},{"ciuo":4224,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":362},{"ciuo":4224,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":334},{"ciuo":4224,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":300},{"ciuo":4224,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":252},{"ciuo":4224,"glosa_competencia":"Atención al público","tipo_competencia":"Técnico-cognitiva","menciones":211},{"ciuo":4224,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":163},{"ciuo":4224,"glosa_competencia":"Atender clientes","tipo_competencia":"Técnico-cognitiva","menciones":119},{"ciuo":4224,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":117},{"ciuo":4224,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":88},{"ciuo":4224,"glosa_competencia":"Auditar","tipo_competencia":"Técnico-cognitiva","menciones":83},{"ciuo":4224,"glosa_competencia":"Apoyo administrativo","tipo_competencia":"Técnico-cognitiva","menciones":81},{"ciuo":4224,"glosa_competencia":"Gestión de información","tipo_competencia":"Técnico-cognitiva","menciones":78},{"ciuo":4224,"glosa_competencia":"Cuadratura de caja","tipo_competencia":"Técnico-cognitiva","menciones":69},{"ciuo":4224,"glosa_competencia":"Control y acceso","tipo_competencia":"Técnico-física","menciones":69},{"ciuo":4224,"glosa_competencia":"Excel nivel básico","tipo_competencia":"Competencia digital avanzada","menciones":68},{"ciuo":4224,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":67},{"ciuo":4224,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":45},{"ciuo":4224,"glosa_competencia":"Outlook","tipo_competencia":"Competencia digital básica","menciones":44},{"ciuo":4225,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":3437},{"ciuo":4225,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":796},{"ciuo":4225,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":500},{"ciuo":4225,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":425},{"ciuo":4225,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":423},{"ciuo":4225,"glosa_competencia":"Gestión de reclamos","tipo_competencia":"Técnico-cognitiva","menciones":399},{"ciuo":4225,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":330},{"ciuo":4225,"glosa_competencia":"Atención al público","tipo_competencia":"Técnico-cognitiva","menciones":234},{"ciuo":4225,"glosa_competencia":"Aplicaciones web","tipo_competencia":"Competencia digital avanzada","menciones":207},{"ciuo":4225,"glosa_competencia":"Atender clientes","tipo_competencia":"Técnico-cognitiva","menciones":112},{"ciuo":4225,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":104},{"ciuo":4225,"glosa_competencia":"Excel nivel básico","tipo_competencia":"Competencia digital avanzada","menciones":98},{"ciuo":4225,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":96},{"ciuo":4225,"glosa_competencia":"Sistemas ERP","tipo_competencia":"Competencia digital avanzada","menciones":84},{"ciuo":4225,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":79},{"ciuo":4226,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":1050},{"ciuo":4226,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":553},{"ciuo":4226,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":413},{"ciuo":4226,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":393},{"ciuo":4226,"glosa_competencia":"Atención al público","tipo_competencia":"Técnico-cognitiva","menciones":349},{"ciuo":4226,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":325},{"ciuo":4226,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":282},{"ciuo":4226,"glosa_competencia":"Curso Guardia Seguridad OS10","tipo_competencia":"Certificación","menciones":205},{"ciuo":4226,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":187},{"ciuo":4226,"glosa_competencia":"Cuidado de pacientes","tipo_competencia":"Técnico-cognitiva","menciones":180},{"ciuo":4226,"glosa_competencia":"Apoyo administrativo","tipo_competencia":"Técnico-cognitiva","menciones":165},{"ciuo":4226,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":135},{"ciuo":4226,"glosa_competencia":"Control y acceso","tipo_competencia":"Técnico-física","menciones":133},{"ciuo":4226,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":126},{"ciuo":4226,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":125},{"ciuo":4226,"glosa_competencia":"Cuadratura de caja","tipo_competencia":"Técnico-cognitiva","menciones":116},{"ciuo":4226,"glosa_competencia":"Atender clientes","tipo_competencia":"Técnico-cognitiva","menciones":88},{"ciuo":4226,"glosa_competencia":"Outlook","tipo_competencia":"Competencia digital básica","menciones":81},{"ciuo":4226,"glosa_competencia":"Sistemas ERP","tipo_competencia":"Competencia digital avanzada","menciones":64},{"ciuo":4311,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":2386},{"ciuo":4311,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":1282},{"ciuo":4311,"glosa_competencia":"Sistemas ERP","tipo_competencia":"Competencia digital avanzada","menciones":1228},{"ciuo":4311,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":1116},{"ciuo":4311,"glosa_competencia":"Conciliaciones bancarias","tipo_competencia":"Técnico-cognitiva","menciones":869},{"ciuo":4311,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":856},{"ciuo":4311,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":691},{"ciuo":4311,"glosa_competencia":"Pago, seguimiento y atención a proveedores","tipo_competencia":"Técnico-cognitiva","menciones":690},{"ciuo":4311,"glosa_competencia":"Gestionar de ordenes compra","tipo_competencia":"Técnico-cognitiva","menciones":504},{"ciuo":4311,"glosa_competencia":"Auditar","tipo_competencia":"Técnico-cognitiva","menciones":424},{"ciuo":4311,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":398},{"ciuo":4311,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":384},{"ciuo":4311,"glosa_competencia":"Análisis de cuentas","tipo_competencia":"Técnico-cognitiva","menciones":379},{"ciuo":4311,"glosa_competencia":"Ingreso y emisión facturas","tipo_competencia":"Técnico-cognitiva","menciones":351},{"ciuo":4311,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":319},{"ciuo":4311,"glosa_competencia":"Softland","tipo_competencia":"Competencia digital avanzada","menciones":289},{"ciuo":4311,"glosa_competencia":"Apoyo administrativo","tipo_competencia":"Técnico-cognitiva","menciones":258},{"ciuo":4311,"glosa_competencia":"Desarrollar procesos de selección","tipo_competencia":"Técnico-cognitiva","menciones":226},{"ciuo":4311,"glosa_competencia":"Cuadratura de caja","tipo_competencia":"Técnico-cognitiva","menciones":216},{"ciuo":4311,"glosa_competencia":"Conocimientos en contabilidad","tipo_competencia":"Técnico-cognitiva","menciones":182},{"ciuo":4311,"glosa_competencia":"Excel nivel avanzado","tipo_competencia":"Competencia digital avanzada","menciones":178},{"ciuo":4311,"glosa_competencia":"Contabilidad general","tipo_competencia":"Técnico-cognitiva","menciones":171},{"ciuo":4311,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":149},{"ciuo":4321,"glosa_competencia":"Pickear productos","tipo_competencia":"Técnico-física","menciones":10302},{"ciuo":4321,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":9826},{"ciuo":4321,"glosa_competencia":"Toma y control de inventario","tipo_competencia":"Técnico-cognitiva","menciones":9030},{"ciuo":4321,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":6050},{"ciuo":4321,"glosa_competencia":"Preparación de pedidos","tipo_competencia":"Técnico-física","menciones":4457},{"ciuo":4321,"glosa_competencia":"Gestión bodega","tipo_competencia":"Técnico-cognitiva","menciones":3904},{"ciuo":4321,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":3318},{"ciuo":4321,"glosa_competencia":"Sistemas ERP","tipo_competencia":"Competencia digital avanzada","menciones":3148},{"ciuo":4321,"glosa_competencia":"Despachar productos","tipo_competencia":"Técnico-física","menciones":3075},{"ciuo":4321,"glosa_competencia":"Embalaje","tipo_competencia":"Técnico-física","menciones":2725},{"ciuo":4321,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":2497},{"ciuo":4321,"glosa_competencia":"Control de stock","tipo_competencia":"Técnico-cognitiva","menciones":2387},{"ciuo":4321,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":2144},{"ciuo":4321,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":2140},{"ciuo":4321,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":2040},{"ciuo":4321,"glosa_competencia":"Packing","tipo_competencia":"Técnico-física","menciones":1611},{"ciuo":4321,"glosa_competencia":"Uso radio frecuencia","tipo_competencia":"Técnico-cognitiva","menciones":1559},{"ciuo":4321,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":1531},{"ciuo":4321,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":1417},{"ciuo":4321,"glosa_competencia":"Paletizado","tipo_competencia":"Técnico-física","menciones":1410},{"ciuo":4321,"glosa_competencia":"Armar pallets","tipo_competencia":"Técnico-física","menciones":1199},{"ciuo":4321,"glosa_competencia":"Auditar","tipo_competencia":"Técnico-cognitiva","menciones":1190},{"ciuo":4321,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":1139},{"ciuo":4321,"glosa_competencia":"Gestionar de ordenes compra","tipo_competencia":"Técnico-cognitiva","menciones":1126},{"ciuo":4321,"glosa_competencia":"Conocimientos en logística","tipo_competencia":"Técnico-cognitiva","menciones":1043},{"ciuo":4321,"glosa_competencia":"Recepción y despacho mercadería","tipo_competencia":"Técnico-física","menciones":989},{"ciuo":4323,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":2023},{"ciuo":4323,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":1329},{"ciuo":4323,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":958},{"ciuo":4323,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":707},{"ciuo":4323,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":688},{"ciuo":4323,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":652},{"ciuo":4323,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":617},{"ciuo":4323,"glosa_competencia":"Sistemas ERP","tipo_competencia":"Competencia digital avanzada","menciones":512},{"ciuo":4323,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":489},{"ciuo":4323,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":452},{"ciuo":4323,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":410},{"ciuo":4323,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":391},{"ciuo":4323,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":357},{"ciuo":4323,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":296},{"ciuo":4323,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":283},{"ciuo":4323,"glosa_competencia":"KPI","tipo_competencia":"Técnico-cognitiva","menciones":263},{"ciuo":4323,"glosa_competencia":"Conocimientos en logística","tipo_competencia":"Técnico-cognitiva","menciones":260},{"ciuo":4323,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":250},{"ciuo":4323,"glosa_competencia":"Outlook","tipo_competencia":"Competencia digital básica","menciones":224},{"ciuo":4323,"glosa_competencia":"Auditar","tipo_competencia":"Técnico-cognitiva","menciones":202},{"ciuo":4323,"glosa_competencia":"Gestión operativa","tipo_competencia":"Técnico-cognitiva","menciones":186},{"ciuo":4323,"glosa_competencia":"Toma y control de inventario","tipo_competencia":"Técnico-cognitiva","menciones":184},{"ciuo":4323,"glosa_competencia":"Indicadores gestión","tipo_competencia":"Técnico-cognitiva","menciones":183},{"ciuo":4323,"glosa_competencia":"Control y gestión","tipo_competencia":"Técnico-cognitiva","menciones":153},{"ciuo":4323,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":138},{"ciuo":5120,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":1556},{"ciuo":5120,"glosa_competencia":"Técnicas en manipulación e higiene alimentos","tipo_competencia":"Técnico-física","menciones":1419},{"ciuo":5120,"glosa_competencia":"Preparar alimentos","tipo_competencia":"Técnico-física","menciones":642},{"ciuo":5120,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":610},{"ciuo":5120,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":565},{"ciuo":5120,"glosa_competencia":"Alimentación colectiva","tipo_competencia":"Técnico-física","menciones":516},{"ciuo":5120,"glosa_competencia":"Conocimientos de repostería","tipo_competencia":"Técnico-cognitiva","menciones":512},{"ciuo":5120,"glosa_competencia":"Mise place","tipo_competencia":"Técnico-física","menciones":440},{"ciuo":5120,"glosa_competencia":"Toma y control de inventario","tipo_competencia":"Técnico-cognitiva","menciones":326},{"ciuo":5120,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":314},{"ciuo":5120,"glosa_competencia":"Buenas prácticas de manufactura (BPM)","tipo_competencia":"Técnico-cognitiva","menciones":312},{"ciuo":5120,"glosa_competencia":"HACCP","tipo_competencia":"Técnico-cognitiva","menciones":153},{"ciuo":5120,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":131},{"ciuo":5120,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":106},{"ciuo":5120,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":96},{"ciuo":5120,"glosa_competencia":"Creatividad","tipo_competencia":"Técnico-cognitiva","menciones":91},{"ciuo":5414,"glosa_competencia":"Curso Guardia Seguridad OS10","tipo_competencia":"Certificación","menciones":12435},{"ciuo":5414,"glosa_competencia":"Control y acceso","tipo_competencia":"Técnico-física","menciones":3282},{"ciuo":5414,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":1313},{"ciuo":5414,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":1178},{"ciuo":5414,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":1043},{"ciuo":5414,"glosa_competencia":"Tomar decisiones","tipo_competencia":"Técnico-cognitiva","menciones":994},{"ciuo":5414,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":885},{"ciuo":5414,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":841},{"ciuo":5414,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":682},{"ciuo":5414,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":654},{"ciuo":5414,"glosa_competencia":"Atención al público","tipo_competencia":"Técnico-cognitiva","menciones":546},{"ciuo":5414,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":546},{"ciuo":5414,"glosa_competencia":"Creatividad","tipo_competencia":"Técnico-cognitiva","menciones":418},{"ciuo":5414,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":396},{"ciuo":5414,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":384},{"ciuo":7115,"glosa_competencia":"Carpintería","tipo_competencia":"Técnico-física","menciones":661},{"ciuo":7115,"glosa_competencia":"Gasfitería","tipo_competencia":"Técnico-física","menciones":190},{"ciuo":7115,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":91},{"ciuo":7115,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":91},{"ciuo":7115,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":82},{"ciuo":7115,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":65},{"ciuo":7115,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":59},{"ciuo":7115,"glosa_competencia":"Actividades mantenimiento","tipo_competencia":"Técnico-física","menciones":47},{"ciuo":7115,"glosa_competencia":"Herramientas eléctricas","tipo_competencia":"Técnico-física","menciones":46},{"ciuo":7115,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":36},{"ciuo":7115,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":33},{"ciuo":7115,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":29},{"ciuo":7115,"glosa_competencia":"Labores de mantención","tipo_competencia":"Técnico-física","menciones":22},{"ciuo":7115,"glosa_competencia":"Planificación","tipo_competencia":"Técnico-cognitiva","menciones":21},{"ciuo":7115,"glosa_competencia":"Embalaje","tipo_competencia":"Técnico-física","menciones":20},{"ciuo":7115,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":20},{"ciuo":7115,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":19},{"ciuo":7126,"glosa_competencia":"Gasfitería","tipo_competencia":"Técnico-física","menciones":442},{"ciuo":7126,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":142},{"ciuo":7126,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":132},{"ciuo":7126,"glosa_competencia":"Certificación SEC","tipo_competencia":"Certificación","menciones":109},{"ciuo":7126,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":85},{"ciuo":7126,"glosa_competencia":"SEC Instalador de Gas Clase 3","tipo_competencia":"Certificación","menciones":41},{"ciuo":7126,"glosa_competencia":"Realizar reparaciones","tipo_competencia":"Técnico-física","menciones":36},{"ciuo":7126,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":34},{"ciuo":7126,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":30},{"ciuo":7126,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":23},{"ciuo":7126,"glosa_competencia":"Actividades mantenimiento","tipo_competencia":"Técnico-física","menciones":18},{"ciuo":7126,"glosa_competencia":"Labores de mantenimiento","tipo_competencia":"Técnico-física","menciones":17},{"ciuo":7126,"glosa_competencia":"Transbank","tipo_competencia":"Técnico-cognitiva","menciones":17},{"ciuo":7126,"glosa_competencia":"Carpintería","tipo_competencia":"Técnico-física","menciones":17},{"ciuo":7126,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":15},{"ciuo":7126,"glosa_competencia":"Ejecutar funciones de cobranza","tipo_competencia":"Técnico-cognitiva","menciones":14},{"ciuo":7126,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":13},{"ciuo":7127,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":1493},{"ciuo":7127,"glosa_competencia":"Conocimientos equipos climatización","tipo_competencia":"Técnico-cognitiva","menciones":857},{"ciuo":7127,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":342},{"ciuo":7127,"glosa_competencia":"Elaborar y redactar informes técnicos","tipo_competencia":"Técnico-cognitiva","menciones":280},{"ciuo":7127,"glosa_competencia":"Reparación de equipos","tipo_competencia":"Técnico-física","menciones":211},{"ciuo":7127,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":190},{"ciuo":7127,"glosa_competencia":"Gasfitería","tipo_competencia":"Técnico-física","menciones":178},{"ciuo":7127,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":137},{"ciuo":7127,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":127},{"ciuo":7127,"glosa_competencia":"Soporte técnico","tipo_competencia":"Técnico-cognitiva","menciones":120},{"ciuo":7127,"glosa_competencia":"Solucionar problemas técnicos","tipo_competencia":"Técnico-cognitiva","menciones":120},{"ciuo":7127,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":114},{"ciuo":7127,"glosa_competencia":"Actividades mantenimiento","tipo_competencia":"Técnico-física","menciones":100},{"ciuo":7127,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":100},{"ciuo":7127,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":98},{"ciuo":7127,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":85},{"ciuo":7127,"glosa_competencia":"Labores de mantenimiento","tipo_competencia":"Técnico-física","menciones":81},{"ciuo":7127,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":80},{"ciuo":7127,"glosa_competencia":"Diagnosticar y reparar fallas","tipo_competencia":"Técnico-física","menciones":79},{"ciuo":7127,"glosa_competencia":"Inspecciones técnicas","tipo_competencia":"Técnico-física","menciones":76},{"ciuo":7127,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":75},{"ciuo":7127,"glosa_competencia":"Instalación y mantenimiento sistemas eléctricos","tipo_competencia":"Técnico-física","menciones":68},{"ciuo":7127,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":58},{"ciuo":7212,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":3264},{"ciuo":7212,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":589},{"ciuo":7212,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":421},{"ciuo":7212,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":293},{"ciuo":7212,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":198},{"ciuo":7212,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":174},{"ciuo":7212,"glosa_competencia":"Amazon Web Services","tipo_competencia":"Competencia digital avanzada","menciones":144},{"ciuo":7212,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":107},{"ciuo":7212,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":99},{"ciuo":7212,"glosa_competencia":"Certificación GMAW","tipo_competencia":"Certificación","menciones":99},{"ciuo":7212,"glosa_competencia":"Herramientas eléctricas","tipo_competencia":"Técnico-física","menciones":91},{"ciuo":7212,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":91},{"ciuo":7212,"glosa_competencia":"Puente grúa","tipo_competencia":"Técnico-física","menciones":80},{"ciuo":7212,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":62},{"ciuo":7213,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":93},{"ciuo":7213,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":71},{"ciuo":7213,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":37},{"ciuo":7213,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":31},{"ciuo":7213,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":30},{"ciuo":7213,"glosa_competencia":"Microsoft Word","tipo_competencia":"Competencia digital básica","menciones":29},{"ciuo":7213,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":20},{"ciuo":7213,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":20},{"ciuo":7213,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":19},{"ciuo":7213,"glosa_competencia":"Puente grúa","tipo_competencia":"Técnico-física","menciones":17},{"ciuo":7213,"glosa_competencia":"Lubricación","tipo_competencia":"Técnico-física","menciones":16},{"ciuo":7213,"glosa_competencia":"Tomar decisiones","tipo_competencia":"Técnico-cognitiva","menciones":15},{"ciuo":7213,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":12},{"ciuo":7213,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":12},{"ciuo":7213,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":9},{"ciuo":7213,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":8},{"ciuo":7213,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":7},{"ciuo":7213,"glosa_competencia":"Embalaje","tipo_competencia":"Técnico-física","menciones":6},{"ciuo":7223,"glosa_competencia":"CNC","tipo_competencia":"Competencia digital avanzada","menciones":458},{"ciuo":7223,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":298},{"ciuo":7223,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":166},{"ciuo":7223,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":140},{"ciuo":7223,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":108},{"ciuo":7223,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":69},{"ciuo":7223,"glosa_competencia":"Componentes mecánicos","tipo_competencia":"Técnico-física","menciones":46},{"ciuo":7223,"glosa_competencia":"Operar grúa horquilla","tipo_competencia":"Técnico-física","menciones":45},{"ciuo":7223,"glosa_competencia":"Lubricación","tipo_competencia":"Técnico-física","menciones":39},{"ciuo":7223,"glosa_competencia":"Manejar excavadoras","tipo_competencia":"Técnico-física","menciones":31},{"ciuo":7223,"glosa_competencia":"Autocad","tipo_competencia":"Competencia digital avanzada","menciones":28},{"ciuo":7223,"glosa_competencia":"Puente grúa","tipo_competencia":"Técnico-física","menciones":28},{"ciuo":7223,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":23},{"ciuo":7223,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":23},{"ciuo":7223,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":23},{"ciuo":7223,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":22},{"ciuo":7223,"glosa_competencia":"Herramientas eléctricas","tipo_competencia":"Técnico-física","menciones":22},{"ciuo":7223,"glosa_competencia":"Desarrollar procesos de selección","tipo_competencia":"Técnico-cognitiva","menciones":21},{"ciuo":7231,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":3026},{"ciuo":7231,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":1547},{"ciuo":7231,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":787},{"ciuo":7231,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":399},{"ciuo":7231,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":308},{"ciuo":7231,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":283},{"ciuo":7231,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":272},{"ciuo":7231,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":270},{"ciuo":7231,"glosa_competencia":"Inspecciones técnicas","tipo_competencia":"Técnico-física","menciones":269},{"ciuo":7231,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":253},{"ciuo":7231,"glosa_competencia":"Diagnosticar y reparar fallas","tipo_competencia":"Técnico-física","menciones":246},{"ciuo":7231,"glosa_competencia":"Apoyo técnico","tipo_competencia":"Técnico-cognitiva","menciones":244},{"ciuo":7231,"glosa_competencia":"Realizar reparaciones","tipo_competencia":"Técnico-física","menciones":224},{"ciuo":7231,"glosa_competencia":"Lubricación","tipo_competencia":"Técnico-física","menciones":222},{"ciuo":7231,"glosa_competencia":"Excel nivel intermedio","tipo_competencia":"Competencia digital avanzada","menciones":186},{"ciuo":7231,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":178},{"ciuo":7231,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":165},{"ciuo":7231,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":150},{"ciuo":7231,"glosa_competencia":"Elaborar y redactar informes técnicos","tipo_competencia":"Técnico-cognitiva","menciones":146},{"ciuo":7231,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":104},{"ciuo":7233,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":434},{"ciuo":7233,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":209},{"ciuo":7233,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":133},{"ciuo":7233,"glosa_competencia":"Lubricación","tipo_competencia":"Técnico-física","menciones":105},{"ciuo":7233,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":78},{"ciuo":7233,"glosa_competencia":"Actividades mantenimiento","tipo_competencia":"Técnico-física","menciones":67},{"ciuo":7233,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":64},{"ciuo":7233,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":53},{"ciuo":7233,"glosa_competencia":"Componentes mecánicos","tipo_competencia":"Técnico-física","menciones":50},{"ciuo":7233,"glosa_competencia":"Labores de mantenimiento","tipo_competencia":"Técnico-física","menciones":41},{"ciuo":7233,"glosa_competencia":"Diagnosticar y reparar fallas","tipo_competencia":"Técnico-física","menciones":31},{"ciuo":7233,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":27},{"ciuo":7233,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":26},{"ciuo":7233,"glosa_competencia":"Realizar reparaciones","tipo_competencia":"Técnico-física","menciones":23},{"ciuo":7233,"glosa_competencia":"Instalación mantenimiento reparación de maquinaria","tipo_competencia":"Técnico-física","menciones":23},{"ciuo":7233,"glosa_competencia":"Reparación de equipos","tipo_competencia":"Técnico-física","menciones":22},{"ciuo":7233,"glosa_competencia":"Labores de mantención","tipo_competencia":"Técnico-física","menciones":17},{"ciuo":7411,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":895},{"ciuo":7411,"glosa_competencia":"Instalación y mantenimiento sistemas eléctricos","tipo_competencia":"Técnico-física","menciones":852},{"ciuo":7411,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":549},{"ciuo":7411,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":394},{"ciuo":7411,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":300},{"ciuo":7411,"glosa_competencia":"Certificación SEC","tipo_competencia":"Certificación","menciones":284},{"ciuo":7411,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":266},{"ciuo":7411,"glosa_competencia":"Mantenimiento eléctrico","tipo_competencia":"Técnico-cognitiva","menciones":247},{"ciuo":7411,"glosa_competencia":"Gasfitería","tipo_competencia":"Técnico-física","menciones":234},{"ciuo":7411,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":225},{"ciuo":7411,"glosa_competencia":"Carpintería","tipo_competencia":"Técnico-física","menciones":150},{"ciuo":7411,"glosa_competencia":"Detección y reparación fallas eléctricas","tipo_competencia":"Técnico-cognitiva","menciones":147},{"ciuo":7411,"glosa_competencia":"SEC Instalador Eléctrico Clase B","tipo_competencia":"Certificación","menciones":147},{"ciuo":7411,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":133},{"ciuo":7411,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":131},{"ciuo":7411,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":128},{"ciuo":7411,"glosa_competencia":"Toma de exámenes","tipo_competencia":"Técnico-física","menciones":126},{"ciuo":7411,"glosa_competencia":"Mantención general","tipo_competencia":"Técnico-física","menciones":117},{"ciuo":7411,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":107},{"ciuo":7411,"glosa_competencia":"Herramientas eléctricas","tipo_competencia":"Técnico-física","menciones":100},{"ciuo":7411,"glosa_competencia":"Labores de mantenimiento","tipo_competencia":"Técnico-física","menciones":97},{"ciuo":7411,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":95},{"ciuo":7411,"glosa_competencia":"Mantenimiento general","tipo_competencia":"Técnico-física","menciones":84},{"ciuo":7411,"glosa_competencia":"SEC Instalador Eléctrico Clase D","tipo_competencia":"Certificación","menciones":81},{"ciuo":7411,"glosa_competencia":"PLCC","tipo_competencia":"Técnico-cognitiva","menciones":74},{"ciuo":7411,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":70},{"ciuo":7411,"glosa_competencia":"Actividades mantenimiento","tipo_competencia":"Técnico-física","menciones":68},{"ciuo":7411,"glosa_competencia":"Labores de mantención","tipo_competencia":"Técnico-física","menciones":67},{"ciuo":7412,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":4471},{"ciuo":7412,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":1137},{"ciuo":7412,"glosa_competencia":"Gestión mantenimiento industrial","tipo_competencia":"Técnico-cognitiva","menciones":1129},{"ciuo":7412,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":612},{"ciuo":7412,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":522},{"ciuo":7412,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":491},{"ciuo":7412,"glosa_competencia":"Labores de mantenimiento","tipo_competencia":"Técnico-física","menciones":429},{"ciuo":7412,"glosa_competencia":"Actividades mantenimiento","tipo_competencia":"Técnico-física","menciones":405},{"ciuo":7412,"glosa_competencia":"Diagnosticar y reparar fallas","tipo_competencia":"Técnico-física","menciones":377},{"ciuo":7412,"glosa_competencia":"Detección y reparación fallas eléctricas","tipo_competencia":"Técnico-cognitiva","menciones":366},{"ciuo":7412,"glosa_competencia":"Soldar componentes","tipo_competencia":"Técnico-física","menciones":362},{"ciuo":7412,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":351},{"ciuo":7412,"glosa_competencia":"Realizar reparaciones","tipo_competencia":"Técnico-física","menciones":347},{"ciuo":7412,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":341},{"ciuo":7412,"glosa_competencia":"Reparación de equipos","tipo_competencia":"Técnico-física","menciones":339},{"ciuo":7412,"glosa_competencia":"PLCC","tipo_competencia":"Técnico-cognitiva","menciones":335},{"ciuo":7412,"glosa_competencia":"Componentes mecánicos","tipo_competencia":"Técnico-física","menciones":329},{"ciuo":7412,"glosa_competencia":"Mantenimiento eléctrico","tipo_competencia":"Técnico-cognitiva","menciones":279},{"ciuo":7412,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":253},{"ciuo":7412,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":230},{"ciuo":7412,"glosa_competencia":"Elaborar y redactar informes técnicos","tipo_competencia":"Técnico-cognitiva","menciones":228},{"ciuo":7412,"glosa_competencia":"Lubricación","tipo_competencia":"Técnico-física","menciones":213},{"ciuo":7412,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":211},{"ciuo":7412,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":199},{"ciuo":7412,"glosa_competencia":"Microsoft Excel","tipo_competencia":"Competencia digital básica","menciones":171},{"ciuo":7412,"glosa_competencia":"Instalación y mantenimiento sistemas eléctricos","tipo_competencia":"Técnico-física","menciones":158},{"ciuo":7422,"glosa_competencia":"Fibra óptica","tipo_competencia":"Técnico-cognitiva","menciones":766},{"ciuo":7422,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":699},{"ciuo":7422,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":300},{"ciuo":7422,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":234},{"ciuo":7422,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":134},{"ciuo":7422,"glosa_competencia":"Soporte técnico","tipo_competencia":"Técnico-cognitiva","menciones":100},{"ciuo":7422,"glosa_competencia":"Reparación de equipos","tipo_competencia":"Técnico-física","menciones":100},{"ciuo":7422,"glosa_competencia":"Labores de mantenimiento","tipo_competencia":"Técnico-física","menciones":69},{"ciuo":7422,"glosa_competencia":"Control y acceso","tipo_competencia":"Técnico-física","menciones":63},{"ciuo":7422,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":58},{"ciuo":7422,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":51},{"ciuo":7422,"glosa_competencia":"Solucionar problemas técnicos","tipo_competencia":"Técnico-cognitiva","menciones":45},{"ciuo":7422,"glosa_competencia":"Lectura e interpretación de planos","tipo_competencia":"Técnico-cognitiva","menciones":43},{"ciuo":7422,"glosa_competencia":"Auditar","tipo_competencia":"Técnico-cognitiva","menciones":34},{"ciuo":7422,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":32},{"ciuo":8322,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":2529},{"ciuo":8322,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":725},{"ciuo":8322,"glosa_competencia":"Licencia de conducir profesional","tipo_competencia":"Certificación","menciones":663},{"ciuo":8322,"glosa_competencia":"Traslado de pacientes","tipo_competencia":"Técnico-física","menciones":661},{"ciuo":8322,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":589},{"ciuo":8322,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":558},{"ciuo":8322,"glosa_competencia":"Gestión y labores administrativas","tipo_competencia":"Técnico-cognitiva","menciones":466},{"ciuo":8322,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":437},{"ciuo":8322,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":414},{"ciuo":8322,"glosa_competencia":"Conocimiento sistema android","tipo_competencia":"Competencia digital básica","menciones":401},{"ciuo":8322,"glosa_competencia":"Licencia de Conducir Clase A4","tipo_competencia":"Certificación","menciones":354},{"ciuo":8322,"glosa_competencia":"Licencia de Conducir Clase A2","tipo_competencia":"Certificación","menciones":346},{"ciuo":8322,"glosa_competencia":"Carga y descarga de productos","tipo_competencia":"Técnico-física","menciones":339},{"ciuo":8322,"glosa_competencia":"Preparación de pedidos","tipo_competencia":"Técnico-física","menciones":294},{"ciuo":8322,"glosa_competencia":"Toma y control de inventario","tipo_competencia":"Técnico-cognitiva","menciones":279},{"ciuo":8322,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":216},{"ciuo":8322,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":170},{"ciuo":8322,"glosa_competencia":"Cuidado de pacientes","tipo_competencia":"Técnico-cognitiva","menciones":165},{"ciuo":8322,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":162},{"ciuo":8322,"glosa_competencia":"Mantención general","tipo_competencia":"Técnico-física","menciones":160},{"ciuo":8331,"glosa_competencia":"Licencia de conducir profesional","tipo_competencia":"Certificación","menciones":24},{"ciuo":8331,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":23},{"ciuo":8331,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":8},{"ciuo":8331,"glosa_competencia":"Licencia de Conducir Clase A3","tipo_competencia":"Certificación","menciones":7},{"ciuo":8331,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":7},{"ciuo":8331,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":5},{"ciuo":8331,"glosa_competencia":"Imagenología","tipo_competencia":"Técnico-cognitiva","menciones":4},{"ciuo":8331,"glosa_competencia":"Licencia de Conducir Clase A1","tipo_competencia":"Certificación","menciones":4},{"ciuo":8331,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":3},{"ciuo":8331,"glosa_competencia":"Mantención general","tipo_competencia":"Técnico-física","menciones":3},{"ciuo":8331,"glosa_competencia":"Carga y descarga de productos","tipo_competencia":"Técnico-física","menciones":3},{"ciuo":8331,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":3},{"ciuo":8331,"glosa_competencia":"Tomar decisiones","tipo_competencia":"Técnico-cognitiva","menciones":3},{"ciuo":8331,"glosa_competencia":"Chequeo control y calidad de producto","tipo_competencia":"Técnico-cognitiva","menciones":2},{"ciuo":8331,"glosa_competencia":"R","tipo_competencia":"Competencia digital avanzada","menciones":2},{"ciuo":8331,"glosa_competencia":"Embalaje","tipo_competencia":"Técnico-física","menciones":2},{"ciuo":8332,"glosa_competencia":"Licencia de Conducir Clase A4","tipo_competencia":"Certificación","menciones":395},{"ciuo":8332,"glosa_competencia":"Licencia de conducir profesional","tipo_competencia":"Certificación","menciones":329},{"ciuo":8332,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":306},{"ciuo":8332,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":223},{"ciuo":8332,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":188},{"ciuo":8332,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":185},{"ciuo":8332,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":177},{"ciuo":8332,"glosa_competencia":"Atención al cliente","tipo_competencia":"Técnico-cognitiva","menciones":144},{"ciuo":8332,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":143},{"ciuo":8332,"glosa_competencia":"Licencia de Conducir Clase A5","tipo_competencia":"Certificación","menciones":142},{"ciuo":8332,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":130},{"ciuo":8332,"glosa_competencia":"Licencia de Conducir Clase A2","tipo_competencia":"Certificación","menciones":103},{"ciuo":8332,"glosa_competencia":"Orientar clientes","tipo_competencia":"Técnico-cognitiva","menciones":76},{"ciuo":8332,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":73},{"ciuo":8332,"glosa_competencia":"Mantención general","tipo_competencia":"Técnico-física","menciones":58},{"ciuo":8332,"glosa_competencia":"Carga y descarga de productos","tipo_competencia":"Técnico-física","menciones":55},{"ciuo":8332,"glosa_competencia":"Manejo de residuos","tipo_competencia":"Técnico-cognitiva","menciones":54},{"ciuo":8332,"glosa_competencia":"Manejar excavadoras","tipo_competencia":"Técnico-física","menciones":54},{"ciuo":8332,"glosa_competencia":"Operar grúa horquilla","tipo_competencia":"Técnico-física","menciones":45},{"ciuo":8332,"glosa_competencia":"Gestión documental","tipo_competencia":"Técnico-cognitiva","menciones":42},{"ciuo":8332,"glosa_competencia":"KPI","tipo_competencia":"Técnico-cognitiva","menciones":41},{"ciuo":8332,"glosa_competencia":"Movimiento de tierra","tipo_competencia":"Técnico-física","menciones":34},{"ciuo":8343,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":1482},{"ciuo":8343,"glosa_competencia":"Manejar excavadoras","tipo_competencia":"Técnico-física","menciones":944},{"ciuo":8343,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":873},{"ciuo":8343,"glosa_competencia":"Licencia de conducir clase B","tipo_competencia":"Certificación","menciones":532},{"ciuo":8343,"glosa_competencia":"Mantenciones preventivas y correctivas","tipo_competencia":"Técnico-física","menciones":469},{"ciuo":8343,"glosa_competencia":"Generar planificación","tipo_competencia":"Técnico-cognitiva","menciones":412},{"ciuo":8343,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":377},{"ciuo":8343,"glosa_competencia":"Trabajar en altura","tipo_competencia":"Técnico-física","menciones":309},{"ciuo":8343,"glosa_competencia":"Movimiento de tierra","tipo_competencia":"Técnico-física","menciones":246},{"ciuo":8343,"glosa_competencia":"Operar grúa horquilla","tipo_competencia":"Técnico-física","menciones":186},{"ciuo":8343,"glosa_competencia":"Conocimiento en prevención de riesgos","tipo_competencia":"Técnico-cognitiva","menciones":170},{"ciuo":8343,"glosa_competencia":"Control de stock","tipo_competencia":"Técnico-cognitiva","menciones":162},{"ciuo":8343,"glosa_competencia":"Capacidad de aprendizaje","tipo_competencia":"Técnico-cognitiva","menciones":136},{"ciuo":8343,"glosa_competencia":"Microsoft Office","tipo_competencia":"Competencia digital básica","menciones":132},{"ciuo":8343,"glosa_competencia":"Sistemas de gestión","tipo_competencia":"Técnico-cognitiva","menciones":125},{"ciuo":8343,"glosa_competencia":"Operar grúa","tipo_competencia":"Técnico-física","menciones":106},{"ciuo":8343,"glosa_competencia":"Puente grúa","tipo_competencia":"Técnico-física","menciones":106},{"ciuo":8343,"glosa_competencia":"Labores de mantención","tipo_competencia":"Técnico-física","menciones":94},{"ciuo":8343,"glosa_competencia":"Toma de muestras","tipo_competencia":"Técnico-física","menciones":91},{"ciuo":8343,"glosa_competencia":"Licencia de Conducir Clase A4","tipo_competencia":"Certificación","menciones":89},{"ciuo":8343,"glosa_competencia":"Licencia de conducir profesional","tipo_competencia":"Certificación","menciones":81},{"ciuo":8344,"glosa_competencia":"Operar grúa horquilla","tipo_competencia":"Técnico-física","menciones":10302},{"ciuo":8344,"glosa_competencia":"Licencia de conducir clase D","tipo_competencia":"Certificación","menciones":9748},{"ciuo":8344,"glosa_competencia":"Apilador eléctrico","tipo_competencia":"Técnico-física","menciones":3569},{"ciuo":8344,"glosa_competencia":"Pickear productos","tipo_competencia":"Técnico-física","menciones":2686},{"ciuo":8344,"glosa_competencia":"Orden y limpieza","tipo_competencia":"Técnico-física","menciones":2586},{"ciuo":8344,"glosa_competencia":"Operar grúa","tipo_competencia":"Técnico-física","menciones":1391},{"ciuo":8344,"glosa_competencia":"Transpaleta eléctrica","tipo_competencia":"Técnico-física","menciones":1333},{"ciuo":8344,"glosa_competencia":"Preparación de pedidos","tipo_competencia":"Técnico-física","menciones":1023},{"ciuo":8344,"glosa_competencia":"Toma y control de inventario","tipo_competencia":"Técnico-cognitiva","menciones":782},{"ciuo":8344,"glosa_competencia":"SAP","tipo_competencia":"Competencia digital avanzada","menciones":590},{"ciuo":8344,"glosa_competencia":"Carga y descarga de productos","tipo_competencia":"Técnico-física","menciones":476},{"ciuo":8344,"glosa_competencia":"Protocolos y procedimientos operativos de seguridad","tipo_competencia":"Técnico-cognitiva","menciones":456},{"ciuo":8344,"glosa_competencia":"Embalaje","tipo_competencia":"Técnico-física","menciones":443}]
+
+</script>
+
+<script type="application/json" id="d-enadel-req">
+[{"ciuo":4222,"glosa_competencia":"Certificados de acreditación de cursos","menciones":27.7763108935323},{"ciuo":4222,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":25.2871145670537},{"ciuo":4222,"glosa_competencia":"Otros (computación nivel usuario)","menciones":17.8979195718987},{"ciuo":4222,"glosa_competencia":"Licencia de conducir Clase F","menciones":10.8202217704964},{"ciuo":4224,"glosa_competencia":"Otros (inglés)","menciones":33.4264544863087},{"ciuo":4224,"glosa_competencia":"Certificados de acreditación de cursos","menciones":12.8007221070416},{"ciuo":4224,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":12.8007221070416},{"ciuo":4225,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":100.61758389471},{"ciuo":4225,"glosa_competencia":"Certificados de acreditación de cursos","menciones":98.4103706264387},{"ciuo":4225,"glosa_competencia":"Otros (inglés)","menciones":2.2453250560792},{"ciuo":4226,"glosa_competencia":"Certificados de acreditación de cursos","menciones":44.2372763074356},{"ciuo":4226,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":23.3511630676833},{"ciuo":4226,"glosa_competencia":"Licencia de conducir Clase B","menciones":11.6407527169756},{"ciuo":4226,"glosa_competencia":"Licencia de conducir Clase A1","menciones":6.8876173488553},{"ciuo":4311,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":15.0773055822679},{"ciuo":4311,"glosa_competencia":"Otros (certificado de inhabilidades para trabajar con menores)","menciones":12.5748642684542},{"ciuo":4311,"glosa_competencia":"Certificados de acreditación de cursos","menciones":12.5748642684542},{"ciuo":4321,"glosa_competencia":"Licencia de conducir Clase B","menciones":660.638664673818},{"ciuo":4321,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":351.540470251192},{"ciuo":4321,"glosa_competencia":"Licencia de conducir Clase C","menciones":231.669315520792},{"ciuo":4321,"glosa_competencia":"Certificados de acreditación de cursos","menciones":169.54313392648},{"ciuo":4321,"glosa_competencia":"Otros (certificado de inhabilidades para trabajar con menores)","menciones":74.4134276731911},{"ciuo":4321,"glosa_competencia":"Licencia de conducir Clase D","menciones":63.8961580988789},{"ciuo":4321,"glosa_competencia":"Licencia de conducir Clase A1","menciones":27.2077731451636},{"ciuo":4321,"glosa_competencia":"Licencia de conducir Clase A4","menciones":10.8934838432156},{"ciuo":4321,"glosa_competencia":"Licencia de conducir Clase A2","menciones":4.31938026576803},{"ciuo":4323,"glosa_competencia":"Licencia de conducir Clase B","menciones":69.0219505265618},{"ciuo":4323,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":19.2688207447124},{"ciuo":4323,"glosa_competencia":"Otros (certificado de inhabilidades para trabajar con menores, tarjeta portuaria)","menciones":14.3469564192638},{"ciuo":4323,"glosa_competencia":"Certificados de acreditación de cursos","menciones":7.06826274381326},{"ciuo":4323,"glosa_competencia":"Licencia de conducir Clase A1","menciones":2.95966168401303},{"ciuo":4323,"glosa_competencia":"Licencia de conducir Clase D","menciones":2.74083417047324},{"ciuo":5120,"glosa_competencia":"Otros (curso manipulación de alimentos, certificado de inhabilidades para trabajar con menores)","menciones":247.827651165172},{"ciuo":5120,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":89.6529734356241},{"ciuo":5120,"glosa_competencia":"Certificados de acreditación de cursos","menciones":70.8795362648899},{"ciuo":5120,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":39.2288790845024},{"ciuo":5312,"glosa_competencia":"Otros (certificado de inhabilidades para trabajar con menores)","menciones":758.652320281059},{"ciuo":5312,"glosa_competencia":"Certificados de acreditación de cursos","menciones":189.571349566557},{"ciuo":5312,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":105.796567554973},{"ciuo":5312,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":78.1126783014563},{"ciuo":5312,"glosa_competencia":"Licencia de conducir Clase A3","menciones":5.73021563945187},{"ciuo":5414,"glosa_competencia":"Certificados de acreditación de cursos","menciones":869.070360543885},{"ciuo":5414,"glosa_competencia":"Otros (curso OS-10, CCTV, certificado de inhabilidades para trabajar con menores)","menciones":482.869695384919},{"ciuo":5414,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":255.229269567764},{"ciuo":5414,"glosa_competencia":"Licencia de conducir Clase B","menciones":201.578844609586},{"ciuo":5414,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":174.688701358142},{"ciuo":5414,"glosa_competencia":"Licencia de conducir Clase A2","menciones":15.9827479174487},{"ciuo":5414,"glosa_competencia":"Licencia de conducir Clase D","menciones":12.4728093486332},{"ciuo":7115,"glosa_competencia":"Otros (exámenes de altura)","menciones":81.1161722223288},{"ciuo":7115,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":55.060017902054},{"ciuo":7115,"glosa_competencia":"Licencia de conducir Clase B","menciones":49.3673853322014},{"ciuo":7115,"glosa_competencia":"Certificados de acreditación de cursos","menciones":26.186881594967},{"ciuo":7126,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":209.007722844636},{"ciuo":7126,"glosa_competencia":"Otros (certificación SEC, exámenes de altura)","menciones":115.234851707982},{"ciuo":7126,"glosa_competencia":"Certificados de acreditación de cursos","menciones":94.7613133230078},{"ciuo":7126,"glosa_competencia":"Licencia de conducir Clase B","menciones":50.4861886129597},{"ciuo":7126,"glosa_competencia":"Licencia de conducir Clase A3","menciones":23.3058055933167},{"ciuo":7126,"glosa_competencia":"Licencia de conducir Clase A1","menciones":17.5445050393423},{"ciuo":7126,"glosa_competencia":"Licencia de conducir Clase A4","menciones":17.5445050393423},{"ciuo":7126,"glosa_competencia":"Licencia de conducir Clase A5","menciones":17.5445050393423},{"ciuo":7126,"glosa_competencia":"Licencia de conducir Clase A2","menciones":17.5445050393423},{"ciuo":7126,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":2},{"ciuo":7127,"glosa_competencia":"Certificados de acreditación de cursos","menciones":229.880835646687},{"ciuo":7127,"glosa_competencia":"Licencia de conducir Clase B","menciones":160.078256937352},{"ciuo":7127,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":24.9356653559998},{"ciuo":7131,"glosa_competencia":"Otros (exámenes de altura)","menciones":69.7792262425126},{"ciuo":7131,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":21.6413439365676},{"ciuo":7131,"glosa_competencia":"Certificados de acreditación de cursos","menciones":1},{"ciuo":7212,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":749.223421313481},{"ciuo":7212,"glosa_competencia":"Certificados de acreditación de cursos","menciones":583.638800260986},{"ciuo":7212,"glosa_competencia":"Otros (certificación soldador 3G, 4G, 6G, MIG/TIG, certificación SEC)","menciones":76.683231337404},{"ciuo":7212,"glosa_competencia":"Licencia de conducir Clase B","menciones":41.9613817959502},{"ciuo":7212,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":15.895028386528},{"ciuo":7212,"glosa_competencia":"Licencia de conducir Clase A4","menciones":6.87863648148812},{"ciuo":7212,"glosa_competencia":"Licencia de conducir Clase C","menciones":3.62996180403925},{"ciuo":7212,"glosa_competencia":"Licencia de conducir Clase D","menciones":3.24867467744887},{"ciuo":7213,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":17.8295127997664},{"ciuo":7223,"glosa_competencia":"Licencia de conducir Clase D","menciones":20.8809896953684},{"ciuo":7223,"glosa_competencia":"Licencia de conducir Clase B","menciones":19.8742128821452},{"ciuo":7223,"glosa_competencia":"Certificados de acreditación de cursos","menciones":12.414814094137},{"ciuo":7223,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":8.37681105633715},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase B","menciones":614.390518884392},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase C","menciones":462.074248446162},{"ciuo":7231,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":462.074248446162},{"ciuo":7231,"glosa_competencia":"Otros (examen preocupacional)","menciones":70.7485990460375},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase A2","menciones":65.9236669967772},{"ciuo":7231,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":56.4408796230658},{"ciuo":7231,"glosa_competencia":"Certificados de acreditación de cursos","menciones":45.9862208506197},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase A1","menciones":45.4211029605997},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase A3","menciones":11.4287913093968},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase D","menciones":10.7746246061961},{"ciuo":7231,"glosa_competencia":"Licencia de conducir Clase A4","menciones":9.63206064194904},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase B","menciones":956.504531184951},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase C","menciones":693.743563966954},{"ciuo":7233,"glosa_competencia":"Certificados de acreditación de cursos","menciones":535.999484152737},{"ciuo":7233,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":62.0003028675611},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase D","menciones":30.0626896364299},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase A2","menciones":25.7791624609466},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase A1","menciones":15.867924706883},{"ciuo":7233,"glosa_competencia":"Otros (pruebas técnicas internas)","menciones":14.1091876830554},{"ciuo":7233,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":7.5366396981467},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase A5","menciones":4.69218979973437},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase A4","menciones":3.24867467744887},{"ciuo":7233,"glosa_competencia":"Licencia de conducir Clase A3","menciones":1},{"ciuo":7411,"glosa_competencia":"Certificados de acreditación de cursos","menciones":194.05615103601},{"ciuo":7411,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":133.260014063282},{"ciuo":7411,"glosa_competencia":"Otros (certificación SEC, certificado TE1)","menciones":47.3529257956236},{"ciuo":7411,"glosa_competencia":"Licencia de conducir Clase B","menciones":38.7156947539109},{"ciuo":7411,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":9.84633026008546},{"ciuo":7412,"glosa_competencia":"Licencia de conducir Clase B","menciones":537.523629863642},{"ciuo":7412,"glosa_competencia":"Licencia de conducir Clase C","menciones":462.074248446162},{"ciuo":7412,"glosa_competencia":"Certificados de acreditación de cursos","menciones":136.221484921756},{"ciuo":7412,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":94.0959174956962},{"ciuo":7412,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":44.6131536647131},{"ciuo":7412,"glosa_competencia":"Licencia de conducir Clase D","menciones":33.4103150779195},{"ciuo":7412,"glosa_competencia":"Otros (certificación SEC clase C)","menciones":23.7968873347033},{"ciuo":7412,"glosa_competencia":"Licencia de conducir Clase A2","menciones":6.29314269118832},{"ciuo":7412,"glosa_competencia":"Licencia de conducir Clase A4","menciones":4.69218979973437},{"ciuo":7422,"glosa_competencia":"Licencia de conducir Clase B","menciones":203.485449264454},{"ciuo":7422,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":54.5538614143016},{"ciuo":7422,"glosa_competencia":"Otros (exámenes de altura)","menciones":23.7501948051374},{"ciuo":7422,"glosa_competencia":"Licencia de conducir Clase D","menciones":12.4728093486332},{"ciuo":7422,"glosa_competencia":"Certificados de acreditación de cursos","menciones":7.70394391923281},{"ciuo":7422,"glosa_competencia":"Licencia de conducir Clase A1","menciones":6.10920645087901},{"ciuo":8111,"glosa_competencia":"Certificados de acreditación de cursos","menciones":32.0725017568293},{"ciuo":8111,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":11.8198596002003},{"ciuo":8111,"glosa_competencia":"Licencia de conducir Clase B","menciones":6.9718709548347},{"ciuo":8111,"glosa_competencia":"Licencia de conducir Clase D","menciones":5.05714578235601},{"ciuo":8111,"glosa_competencia":"Licencia de conducir Clase A1","menciones":2.80053574313203},{"ciuo":8111,"glosa_competencia":"Otros (certificado de soldador)","menciones":2.0096822241167},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase B","menciones":884.112098509995},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase A3","menciones":178.077993351784},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase A2","menciones":170.362154368629},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase A1","menciones":121.938200831892},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase A4","menciones":112.288558275318},{"ciuo":8322,"glosa_competencia":"Otros (certificado de inhabilidades para trabajar con menores)","menciones":97.7060087136671},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase A5","menciones":68.8237893603582},{"ciuo":8322,"glosa_competencia":"Certificados de acreditación de cursos","menciones":19.5640447907996},{"ciuo":8322,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":10.3248622110777},{"ciuo":8322,"glosa_competencia":"Licencia de conducir Clase C","menciones":6.47466010089871},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase A3","menciones":301.384916485951},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase A2","menciones":241.511541866966},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase A1","menciones":97.0249545328793},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase A5","menciones":77.7269217586711},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase A4","menciones":76.9866572169252},{"ciuo":8331,"glosa_competencia":"Otros (certificado de inhabilidades para trabajar con menores, exámenes de altura)","menciones":42.9181856886142},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase B","menciones":30.4796226480153},{"ciuo":8331,"glosa_competencia":"Licencia de conducir Clase D","menciones":14.6559121212953},{"ciuo":8331,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":1},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase A4","menciones":1872.75601254396},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase A5","menciones":1202.57335953181},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase A2","menciones":343.176980016025},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase B","menciones":293.188441649842},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase A1","menciones":206.64965590352},{"ciuo":8332,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":149.129430056491},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase D","menciones":126.027366158502},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase F","menciones":101.840779335953},{"ciuo":8332,"glosa_competencia":"Certificados de acreditación de cursos","menciones":91.4385064007413},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase A3","menciones":73.2564634424494},{"ciuo":8332,"glosa_competencia":"Otros (certificado para transporte de combustible, certificado laboral CORMA)","menciones":55.2180325322761},{"ciuo":8332,"glosa_competencia":"Licencia de conducir Clase C","menciones":30.7069729196712},{"ciuo":8332,"glosa_competencia":"Certificado de competencias laborales (ChileValora)","menciones":4.35156194954141},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase A4","menciones":357.203586504925},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase A5","menciones":234.082178741939},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase D","menciones":110.118959938001},{"ciuo":8343,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":51.7520814537489},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase B","menciones":44.835296485031},{"ciuo":8343,"glosa_competencia":"Certificados de acreditación de cursos","menciones":30.5095201578506},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase A2","menciones":16.1829512333994},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase A3","menciones":10.5248908580687},{"ciuo":8343,"glosa_competencia":"Licencia de conducir Clase A1","menciones":9.04017439763438},{"ciuo":8344,"glosa_competencia":"Licencia de conducir Clase D","menciones":381.482700168109},{"ciuo":8344,"glosa_competencia":"Licencia de conducir Clase A3","menciones":70.6340597329064},{"ciuo":8344,"glosa_competencia":"Licencia de conducir Clase A4","menciones":70.6340597329064},{"ciuo":8344,"glosa_competencia":"Capacitaciones relacionadas al rubro y ocupación","menciones":51.8400235638804},{"ciuo":8344,"glosa_competencia":"Certificados de acreditación de cursos","menciones":33.8729045763947},{"ciuo":8344,"glosa_competencia":"Otros (certificación operador grúa horquilla)","menciones":27.0840741567653},{"ciuo":8344,"glosa_competencia":"Licencia de conducir Clase B","menciones":13.4712727205646}]
 
 </script>
 
@@ -1162,6 +1351,21 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
     sabePorCiuo.get(cod).push({ glosa: una(r.glosa_competencia), tipo: una(r.tipo_competencia), n: Number(r.menciones) || 0 });
   }
 
+  // Requisitos solicitados por ocupación (ENADEL), ordenados de mayor a menor número de menciones
+  const reqError = (() => { const t = leer("d-enadel-req"); return fallosCarga.has("d-enadel-req") || !Array.isArray(t); })();
+  const reqPorCiuo = new Map();
+  for (const r of reqError ? [] : leer("d-enadel-req")) {
+    const cod = pad(r.ciuo, 4);
+    const n = Number(r.menciones) || 0;
+    if (!reqPorCiuo.has(cod)) reqPorCiuo.set(cod, new Map());
+    const m = reqPorCiuo.get(cod), g = una(r.glosa_competencia);
+    m.set(g, (m.get(g) ?? 0) + n);
+  }
+  for (const [cod, m] of reqPorCiuo) {
+    reqPorCiuo.set(cod, [...m].map(([glosa, n]) => ({ glosa, n }))
+      .sort((a, b) => (b.n - a.n) || a.glosa.localeCompare(b.glosa, "es")));
+  }
+
   // Menciones de otras fuentes por código CIUO de 4 dígitos (coincidencia exacta).
   // Cada registro trae listas separadas por ";" en Puestos_Unicos y Tareas.
   const FUENTES = [
@@ -1415,7 +1619,7 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
 
   function htmlFuentes(o) {
     return `<section class="bloque" aria-labelledby="fu-titulo"><h3 id="fu-titulo">Menciones ocupacionales en otras fuentes</h3>` +
-      `<p class="fuentes-nota">Información complementaria, proveniente de fuentes estadísticas y estudios de demanda laboral, que permite identificar otras denominaciones asociadas a la ocupación. Son menciones registradas en cada fuente y no forman parte de la clasificación oficial CIUO-08.</p>` +
+      `<p class="fuentes-nota">Información complementaria proveniente de los últimos levantamientos de las encuestas CASEN y ENADEL. Estas permiten identificar otras denominaciones asociadas a la ocupación. Son menciones registradas en cada fuente y no forman parte de la clasificación oficial CIUO-08.</p>` +
       `<div class="fuentes">${FUENTES.map((f) => htmlFuente(f, o)).join("")}</div></section>`;
   }
 
@@ -1504,6 +1708,26 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
       `<ul class="sr" aria-label="Competencias y menciones">${tabla}</ul></section>`;
   }
 
+  /* ---------- Requisitos solicitados (ENADEL) ---------- */
+  const fmtN = (n) => Math.round(n).toLocaleString("es-CL");
+  function htmlRequisitos(o) {
+    const cab = (c) => `<h3>Requisitos solicitados<span class="cuenta">${c}</span></h3>`;
+    if (reqError) {
+      return `<section class="bloque">${cab(0)}<div class="req"><p class="error-carga" role="alert">No fue posible cargar ENADEL.json. Esto no significa que la ocupación no tenga requisitos registrados. Revisa que el archivo exista en data/json/ y vuelve a renderizar el documento.</p></div></section>`;
+    }
+    const items = reqPorCiuo.get(o.cod) ?? [];
+    if (!items.length) {
+      return `<section class="bloque">${cab(0)}<p class="vacio-seccion">No hay requisitos ENADEL registrados para esta ocupación.</p></section>`;
+    }
+    const max = items[0].n || 1;
+    const lis = items.map((i) =>
+      `<li><div class="fila-r"><span class="t">${esc(i.glosa)}</span><span class="n">${fmtN(i.n)}<span class="sr"> ${plural(Math.round(i.n), "mención", "menciones")}</span></span></div>` +
+      `<span class="barra" aria-hidden="true"><i style="width:${Math.max(2, (i.n / max) * 100).toFixed(1)}%"></i></span></li>`).join("");
+    return `<section class="bloque">${cab(items.length)}` +
+      `<p class="nube-nota">Información extraída de la Encuesta Nacional de Demanda Laboral (ENADEL) 2025. Indica los requisitos que las empresas declaran solicitar para esta ocupación, ordenados de mayor a menor según el número de menciones. Las respuestas corresponden a opciones preestablecidas, con excepción de «Otros», que agrupa requisitos, licencias o certificaciones no contemplados entre las alternativas disponibles.</p>` +
+      `<div class="req"><ol>${lis}</ol></div></section>`;
+  }
+
   function htmlPerfil(p, abierto) {
     const vig = estadoVigencia(p.vigencia);
     const clas = p.clas.length
@@ -1545,7 +1769,7 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
       : "";
     elDetalle.innerHTML = htmlArbol(o) +
       `<div class="titulo"><span class="codigo">${esc(o.cod)}</span><h2 tabindex="-1">${esc(o.glosa)}</h2></div>` +
-      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlFuentes(o) + htmlNube(o) + htmlPerfiles(o);
+      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlFuentes(o) + `<div class="par">` + htmlNube(o) + htmlRequisitos(o) + `</div>` + htmlPerfiles(o);
     if (foco) elDetalle.querySelector("h2")?.focus({ preventScroll: true });
   }
 
@@ -1725,7 +1949,8 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
       // Inspect non-navigation links and adorn them if external
-     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
       for (var i=0; i<links.length; i++) {
         const link = links[i];
         if (!isInternal(link.href)) {
@@ -1734,8 +1959,69 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
           if (link.dataset.originalHref !== undefined) {
             link.href = link.dataset.originalHref;
           }
+          if (!link.classList.contains('no-external-icon')) {
+          }
         }
       }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
     function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
       const config = {
         allowHTML: true,
@@ -1749,6 +2035,7 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
         interactiveBorder: 10,
         theme: 'light-border',
         placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
       };
       if (contentFn) {
         config.content = contentFn;
@@ -1911,44 +2198,54 @@ border-top: 4px solid var(--acento); border-radius: 6px; padding: .9rem 1rem 1re
           const lineIds = lines.map((line) => {
             return targetCell + "-" + line;
           })
-          let top = null;
-          let height = null;
-          let parent = null;
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
           if (lineIds.length > 0) {
-              //compute the position of the single el (top and bottom and make a div)
-              const el = window.document.getElementById(lineIds[0]);
-              top = el.offsetTop;
-              height = el.offsetHeight;
-              parent = el.parentElement.parentElement;
-            if (lineIds.length > 1) {
-              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
-              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
-              height = bottom - top;
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
             }
-            if (top !== null && height !== null && parent !== null) {
-              // cook up a div (if necessary) and position it 
-              let div = window.document.getElementById("code-annotation-line-highlight");
-              if (div === null) {
-                div = window.document.createElement("div");
-                div.setAttribute("id", "code-annotation-line-highlight");
-                div.style.position = 'absolute';
-                parent.appendChild(div);
-              }
-              div.style.top = top - 2 + "px";
-              div.style.height = height + 4 + "px";
-              div.style.left = 0;
-              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
-              if (gutterDiv === null) {
-                gutterDiv = window.document.createElement("div");
-                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
-                gutterDiv.style.position = 'absolute';
-                const codeCell = window.document.getElementById(targetCell);
-                const gutter = codeCell.querySelector('.code-annotation-gutter');
-                gutter.appendChild(gutterDiv);
-              }
-              gutterDiv.style.top = top - 2 + "px";
-              gutterDiv.style.height = height + 4 + "px";
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
             }
+            placeBand(gutterDiv, el, lastEl);
             selectedAnnoteEl = annoteEl;
           }
         };

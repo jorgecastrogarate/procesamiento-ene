@@ -12,7 +12,7 @@ format:
   Visor de ocupaciones CIUO-08.CL y perfiles ChileValora.
 
   Requiere en data/json/ (los genera datos_a_json.R):
-    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json, ciuo_casen.json, ciuo_enadel.json
+    primario.json, subgrupo.json, subgrupo_ppal.json, gran_grupo.json, chilevalora.json, SABE.json, ENADEL.json (requisitos), ciuo_casen.json, ciuo_enadel.json
 
   Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
   resultante es un solo archivo que funciona con doble clic (sin servidor).
@@ -209,6 +209,24 @@ format:
   #cv .leyenda li { display: flex; align-items: center; gap: .4rem; }
   #cv .leyenda i { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; }
 
+  /* SABE + requisitos ENADEL, lado a lado */
+  #cv .par { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin: 0 0 2rem; }
+  #cv .par > .bloque { margin: 0; min-width: 0; }
+  #cv .req {
+    background: var(--papel); border: 1px solid var(--linea);
+    border-top: 4px solid var(--lito); border-radius: 6px; padding: .8rem 1rem 1rem;
+  }
+  #cv .req ol { list-style: none; margin: 0; padding: 0; counter-reset: r; }
+  #cv .req li { counter-increment: r; padding: .5rem 0; border-bottom: 1px solid #edf1f3; font-size: .9rem; }
+  #cv .req li:last-child { border-bottom: 0; }
+  #cv .req .fila-r { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: .4rem; align-items: baseline; }
+  #cv .req .fila-r::before { content: counter(r); color: var(--lito); font-weight: 700; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  #cv .req .t { overflow-wrap: anywhere; }
+  #cv .req .n { font-weight: 700; color: var(--lito); font-variant-numeric: tabular-nums; }
+  #cv .req .barra { display: block; height: 5px; margin: .3rem 0 0 1.8rem; background: var(--lito-claro); border-radius: 3px; overflow: hidden; }
+  #cv .req .barra i { display: block; height: 100%; background: var(--lito); }
+  #cv .req .error-carga { margin: 0; border-left: 3px solid var(--rojo); background: #fbefee; padding: .5rem .7rem; font-size: .88rem; }
+
   /* Avisos y estado vacío */
   #cv .aviso { border-left: 3px solid var(--rojo); background: #fbefee; padding: .7rem .9rem; margin: 0 0 1.25rem; font-size: .92rem; max-width: 70ch; }
   #cv .vacio h2 { font-size: 1.4rem; margin: 0 0 .5rem; }
@@ -217,6 +235,9 @@ format:
 
   #cv footer { margin-top: 2.5rem; font-size: .8rem; color: var(--suave); max-width: 80ch; }
 
+  @media (max-width: 1100px) {
+    #cv .par { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 860px) {
     #cv .cv-cuerpo { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
     #cv .cv-nav { position: static; height: auto; max-height: none; }
@@ -232,7 +253,7 @@ format:
 <div id="cv" lang="es">
   <header class="cv-cab">
     <h1>Catálogo de ocupaciones CIUO08</h1>
-    <p>Busca una ocupación, revisa qué puestos incluye y cuáles excluye, y consulta los perfiles y competencias laborales asociados.</p>
+    <p>Busca una ocupación, revisa qué puestos incluye y cuáles excluye, y consulta  los perfiles ocupacionales, requisitos, certificaciones y competencias laborales asociados, utilizando información de distintas fuentes.</p>
   </header>
 
   <div class="cv-cuerpo">
@@ -271,6 +292,10 @@ format:
 </script>
 <script type="application/json" id="d-sabe">
 {{< include data/json/SABE.json >}}
+</script>
+
+<script type="application/json" id="d-enadel-req">
+{{< include data/json/ENADEL.json >}}
 </script>
 
 <script type="application/json" id="d-casen">
@@ -380,6 +405,21 @@ format:
     const cod = pad(r.ciuo, 4);
     if (!sabePorCiuo.has(cod)) sabePorCiuo.set(cod, []);
     sabePorCiuo.get(cod).push({ glosa: una(r.glosa_competencia), tipo: una(r.tipo_competencia), n: Number(r.menciones) || 0 });
+  }
+
+  // Requisitos solicitados por ocupación (ENADEL), ordenados de mayor a menor número de menciones
+  const reqError = (() => { const t = leer("d-enadel-req"); return fallosCarga.has("d-enadel-req") || !Array.isArray(t); })();
+  const reqPorCiuo = new Map();
+  for (const r of reqError ? [] : leer("d-enadel-req")) {
+    const cod = pad(r.ciuo, 4);
+    const n = Number(r.menciones) || 0;
+    if (!reqPorCiuo.has(cod)) reqPorCiuo.set(cod, new Map());
+    const m = reqPorCiuo.get(cod), g = una(r.glosa_competencia);
+    m.set(g, (m.get(g) ?? 0) + n);
+  }
+  for (const [cod, m] of reqPorCiuo) {
+    reqPorCiuo.set(cod, [...m].map(([glosa, n]) => ({ glosa, n }))
+      .sort((a, b) => (b.n - a.n) || a.glosa.localeCompare(b.glosa, "es")));
   }
 
   // Menciones de otras fuentes por código CIUO de 4 dígitos (coincidencia exacta).
@@ -635,7 +675,7 @@ format:
 
   function htmlFuentes(o) {
     return `<section class="bloque" aria-labelledby="fu-titulo"><h3 id="fu-titulo">Menciones ocupacionales en otras fuentes</h3>` +
-      `<p class="fuentes-nota">Información complementaria, proveniente de fuentes estadísticas y estudios de demanda laboral, que permite identificar otras denominaciones asociadas a la ocupación. Son menciones registradas en cada fuente y no forman parte de la clasificación oficial CIUO-08.</p>` +
+      `<p class="fuentes-nota">Información complementaria proveniente de los últimos levantamientos de las encuestas CASEN y ENADEL. Estas permiten identificar otras denominaciones asociadas a la ocupación. Son menciones registradas en cada fuente y no forman parte de la clasificación oficial CIUO-08.</p>` +
       `<div class="fuentes">${FUENTES.map((f) => htmlFuente(f, o)).join("")}</div></section>`;
   }
 
@@ -724,6 +764,26 @@ format:
       `<ul class="sr" aria-label="Competencias y menciones">${tabla}</ul></section>`;
   }
 
+  /* ---------- Requisitos solicitados (ENADEL) ---------- */
+  const fmtN = (n) => Math.round(n).toLocaleString("es-CL");
+  function htmlRequisitos(o) {
+    const cab = (c) => `<h3>Requisitos solicitados<span class="cuenta">${c}</span></h3>`;
+    if (reqError) {
+      return `<section class="bloque">${cab(0)}<div class="req"><p class="error-carga" role="alert">No fue posible cargar ENADEL.json. Esto no significa que la ocupación no tenga requisitos registrados. Revisa que el archivo exista en data/json/ y vuelve a renderizar el documento.</p></div></section>`;
+    }
+    const items = reqPorCiuo.get(o.cod) ?? [];
+    if (!items.length) {
+      return `<section class="bloque">${cab(0)}<p class="vacio-seccion">No hay requisitos ENADEL registrados para esta ocupación.</p></section>`;
+    }
+    const max = items[0].n || 1;
+    const lis = items.map((i) =>
+      `<li><div class="fila-r"><span class="t">${esc(i.glosa)}</span><span class="n">${fmtN(i.n)}<span class="sr"> ${plural(Math.round(i.n), "mención", "menciones")}</span></span></div>` +
+      `<span class="barra" aria-hidden="true"><i style="width:${Math.max(2, (i.n / max) * 100).toFixed(1)}%"></i></span></li>`).join("");
+    return `<section class="bloque">${cab(items.length)}` +
+      `<p class="nube-nota">Información extraída de la Encuesta Nacional de Demanda Laboral (ENADEL) 2025. Indica los requisitos que las empresas declaran solicitar para esta ocupación, ordenados de mayor a menor según el número de menciones. Las respuestas corresponden a opciones preestablecidas, con excepción de «Otros», que agrupa requisitos, licencias o certificaciones no contemplados entre las alternativas disponibles.</p>` +
+      `<div class="req"><ol>${lis}</ol></div></section>`;
+  }
+
   function htmlPerfil(p, abierto) {
     const vig = estadoVigencia(p.vigencia);
     const clas = p.clas.length
@@ -765,7 +825,7 @@ format:
       : "";
     elDetalle.innerHTML = htmlArbol(o) +
       `<div class="titulo"><span class="codigo">${esc(o.cod)}</span><h2 tabindex="-1">${esc(o.glosa)}</h2></div>` +
-      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlFuentes(o) + htmlNube(o) + htmlPerfiles(o);
+      aviso + htmlDescripcion(o) + htmlPuestos(o) + htmlFuentes(o) + `<div class="par">` + htmlNube(o) + htmlRequisitos(o) + `</div>` + htmlPerfiles(o);
     if (foco) elDetalle.querySelector("h2")?.focus({ preventScroll: true });
   }
 
