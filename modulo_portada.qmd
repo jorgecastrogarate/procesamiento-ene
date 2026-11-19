@@ -5,7 +5,7 @@ format:
   html:
     theme: none
     toc: false
-    embed-resources: true
+    embed-resources: false
 ---
 
 <!--
@@ -148,7 +148,7 @@ format:
     Este visor, actualmente en construcción, reúne distintos indicadores que permiten explorar el mercado laboral.<br><br>    
     Por ahora, presenta indicadores de la Encuesta Nacional de Empleo (ENE) y un catálogo de ocupaciones
     según la clasificación CIUO-08.CL.
-    Esta versión de prueba busca integrar información del mercado laboral, la taxonomía de ocupaciones, puestos de trabajo, habilidades y competencias demandadas. Para ello, se está recopilando distintas fuentes que se integrarán durante su construcción.<br><br>
+    Esta versión de prueba busca integrar información del mercado laboral, detalle de ocupaciones, puestos de trabajo, habilidades y competencias demandadas. Para ello, se está recopilando distintas fuentes que se integrarán durante su construcción.<br><br>
     Elige una de las opciones para comenzar.
   </p>
   <div class="opciones">
@@ -163,7 +163,7 @@ format:
       </a>
       <button type="button" class="info" aria-expanded="false" aria-controls="tip-ene" aria-label="Más información sobre Indicadores ENE">i</button>
       <span class="tip" id="tip-ene" role="tooltip">
-        Evolución de los indicadores del mercado laboral a partir de los datos de la Encuesta Nacional de Empleo, ENE.
+        Revisa los principales indicadores del mercado laboral regional y nacional a partir de los datos de la Encuesta Nacional de Empleo, ENE. Descarga tablas y gráficos personalizados.
       </span>
     </div>
 
@@ -180,7 +180,7 @@ format:
       <button type="button" class="info" aria-expanded="false" aria-controls="tip-ocu" aria-label="Más información sobre el Catálogo CIUO-08">i</button>
       <span class="tip" id="tip-ocu" role="tooltip">
         Busca ocupaciones por código, nombre o puesto de trabajo y revisa su descripción,
-        los perfiles de ChileValora asociados y las competencias más demandadas según SABE.
+        los perfiles de ChileValora asociados, requisitos y competencias más demandadas según ENADEL y SABE.
       </span>
     </div>
   </div>

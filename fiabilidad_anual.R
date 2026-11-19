@@ -48,14 +48,13 @@ flag_ratio <- function(estimacion, se, n, gl) {
 # ---------------------------------------------------------------------------
 
 COLUMNAS_BASE <- c(
-  "ano", "edad", "cae_especifico", "ocup_form", "sector",
-  "sexo", "estrato", "fact_anual", "cine11_1d", "cine11_2d", "ciso2", "b14_rev4cl_caenes",
-  "plataformas_digitales", "b1"
+  "ano", "edad", "cae_especifico", "ocup_form", "sector", "sexo", "estrato",
+  "fact_anual", "cine11_1d", "cine11_2d", "ciso2", "b14_rev4cl_caenes", "b1"
 )
 
 # Variables que se construyen en crear_dummies() a partir de otras columnas del
 # csv (no existen en el archivo, por lo que no se leen).
-VARIABLES_DERIVADAS <- c("act_economica")
+VARIABLES_DERIVADAS <- c("act_economica", "nivel_educativo", "cat_ocupacional", "ciuo_1d")
 
 # Columnas a leer: las base, el identificador y las variables categóricas de
 # los indicadores tipo "prop" (se agregan solas al añadir un indicador nuevo).
@@ -79,12 +78,74 @@ ACTIVIDAD_ECONOMICA <- c(
   "17" = "Salud y asistencia social"
 )
 
+# Glosas de nivel educativo a partir de cine11_2d (un código por entrada; las
+# claves se comparan como enteros, por lo que "01" y 1 son equivalentes); el
+# resto de los valores se agrupa en "Sin clasificación".
+NIVEL_EDUCATIVO <- c(
+  "1"  = "Educación básica o menos",
+  "2"  = "Educación básica o menos",
+  "3"  = "Educación básica o menos",
+  "10" = "Educación básica o menos",
+  "14" = "Educación básica o menos",
+  "24" = "Educación media H-C",
+  "25" = "Educación media T-P",
+  "34" = "Educación superior de ciclo corto (TNS)",
+  "35" = "Educación superior de ciclo corto (TNS)",
+  "46" = "Educación superior profesional y posgrado",
+  "56" = "Educación superior profesional y posgrado",
+  "64" = "Educación superior profesional y posgrado"
+)
+
+# Glosas de categoría ocupacional a partir de ciso2; el resto de los valores
+# se agrupa en "Otras categorías".
+CAT_OCUPACIONAL <- c(
+  "1" = "Empleador/a",
+  "2" = "Trabajador/a por cuenta propia",
+  "3" = "Contratista dependiente",
+  "4" = "Asalariado/a del sector privado",
+  "5" = "Asalariado/a del sector público"
+)
+
+# Glosas de grupo ocupacional CIUO-08 a 1 dígito a partir de b1; el resto de
+# los valores se agrupa en "Otras categorías".
+CIUO08_1D <- c(
+  "1"  = "1 - Directores y gerentes",
+  "2"  = "2 - Profesionales científicos e intelectuales",
+  "3"  = "3 - Técnicos y profesionales de nivel medio",
+  "4"  = "4 - Personal de apoyo administrativo",
+  "5"  = "5 - Trabajadores de los servicios y vendedores de comercios y mercados",
+  "6"  = "6 - Agricultores y trabajadores calificados agropecuarios, forestales y pesqueros",
+  "7"  = "7 - Oficiales, operarios y artesanos de artes mecánicas y de otros oficios",
+  "8"  = "8 - Operadores de instalaciones y máquinas y ensambladores",
+  "9"  = "9 - Ocupaciones elementales"
+)
+
 # Mantiene NA donde la variable de origen no existe (años sin dato), para que
 # el indicador se omita en vez de quedar todo en "Otros sectores".
 asignar_act_economica <- function(caenes) {
   glosa <- unname(ACTIVIDAD_ECONOMICA[as.character(caenes)])
   data.table::fifelse(is.na(caenes), NA_character_,
                       data.table::fifelse(is.na(glosa), "Otros sectores", glosa))
+}
+
+# Se normaliza a entero para que los códigos con cero a la izquierda ("01")
+# o leídos como numéricos (1) calcen con las claves de NIVEL_EDUCATIVO.
+asignar_nivel_educativo <- function(cine) {
+  glosa <- unname(NIVEL_EDUCATIVO[as.character(suppressWarnings(as.integer(cine)))])
+  data.table::fifelse(is.na(cine), NA_character_,
+                      data.table::fifelse(is.na(glosa), "Sin clasificación", glosa))
+}
+
+asignar_cat_ocupacional <- function(ciso) {
+  glosa <- unname(CAT_OCUPACIONAL[as.character(suppressWarnings(as.integer(ciso)))])
+  data.table::fifelse(is.na(ciso), NA_character_,
+                      data.table::fifelse(is.na(glosa), "Otras categorías", glosa))
+}
+
+asignar_ocupacion <- function(ciuo) {
+  glosa <- unname(CIUO08_1D[as.character(suppressWarnings(as.integer(ciuo)))])
+  data.table::fifelse(is.na(ciuo), NA_character_,
+                      data.table::fifelse(is.na(glosa), "Otras categorías", glosa))
 }
 
 # Modifica `dt` por referencia
@@ -99,17 +160,14 @@ crear_dummies <- function(dt, desde = NULL) {
     osi = as.integer(sector == 2),
     pj  = as.integer(edad %in% 15:29),
     pej = as.integer((sexo == 1 & edad >= 65) | (sexo == 2 & edad >= 60)),
-    tns = as.integer(cine11_2d %in% c(34, 35)),
-    pro = as.integer(cine11_2d %in% c(46, 56, 64)),
-    emtp = as.integer(cine11_2d == 25),
-    ehc = as.integer(cine11_2d == 24),
-    dig = as.integer(plataformas_digitales == 1),
-    act_economica = asignar_act_economica(b14_rev4cl_caenes)
+    act_economica = asignar_act_economica(b14_rev4cl_caenes),
+    nivel_educativo = asignar_nivel_educativo(cine11_2d),
+    cat_ocupacional = asignar_cat_ocupacional(ciso2),
+    ciuo_1d = asignar_ocupacion(b1)
   )]
   if (!is.null(desde)) dt <- dt[fecha >= as.IDate(desde)]
   dt
 }
-
 # Filtra filas sin `id_var` y la renombra a `psu_id`.
 crear_diseno <- function(dt, id_var) {
   dt <- dt[!is.na(get(id_var))]
@@ -127,6 +185,8 @@ crear_diseno <- function(dt, id_var) {
 #   "ratio": num, den, filtro       -> razón num/den en el universo `filtro`
 #   "prop" : var_categoria, filtro  -> distribución porcentual de la variable
 #                                      categórica `var_categoria` en el universo `filtro`
+#   "total_cat": var_categoria, filtro -> total ponderado de cada categoría de
+#                                      `var_categoria` en el universo `filtro`
 #
 # Para agregar una variable de distribución nueva: añadir una línea tipo "prop"
 # aquí y asegurarse de que `var_categoria` esté en `var_iniciales_anual` de
@@ -145,15 +205,22 @@ INDICADORES <- list(
   list(id = "t_pj",  tipo = "ratio", num = "pj",  den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población joven"),
   list(id = "t_dpj",  tipo = "ratio", num = "des",  den = "fdt",  filtro = "pj",  etiqueta = "Tasa de desocupación población joven"),  
   list(id = "t_pej", tipo = "ratio", num = "pej", den = "oc",  filtro = "oc",  etiqueta = "Tasa de ocupación población en edad de jubilar"),
-  list(id = "t_dig", tipo = "ratio", num = "dig", den = "oc",  filtro = "oc",  etiqueta = "Tasa de empleo en plataformas digitales"),
-  list(id = "cat_ocup", tipo = "prop", var_categoria = "ciso2", filtro = "oc",
-       etiqueta = "Distribución ocupados por categoría ocupacional (CISO18"),
+  list(id = "cat_ocup", tipo = "prop", var_categoria = "cat_ocupacional", filtro = "oc",
+       etiqueta = "Distribución ocupados por categoría ocupacional (CISO-18)"),
   list(id = "act_econ", tipo = "prop", var_categoria = "act_economica", filtro = "oc",
        etiqueta = "Distribución ocupados por actividad económica"),
-  list(id = "nivel_edu", tipo = "prop", var_categoria = "cine11_1d", filtro = "oc",
+  list(id = "nivel_edu", tipo = "prop", var_categoria = "nivel_educativo", filtro = "oc",
        etiqueta = "Distribución ocupados por nivel educacional"), 
-  list(id = "ciuo_1d", tipo = "prop", var_categoria = "b1", filtro = "oc",
-       etiqueta = "Distribución ocupados por grupo ocupacional CIUO08 a 1 dígito")
+  list(id = "ciuo_1d", tipo = "prop", var_categoria = "ciuo_1d", filtro = "oc",
+       etiqueta = "Distribución ocupados por grupo ocupacional CIUO08 a 1 dígito"),
+  list(id = "cat_ocup_total", tipo = "total_cat", var_categoria = "cat_ocupacional", filtro = "oc",
+       etiqueta = "Ocupados por categoría ocupacional (CISO-18)"),
+  list(id = "act_econ_total", tipo = "total_cat", var_categoria = "act_economica", filtro = "oc",
+       etiqueta = "Ocupados por actividad económica"),
+  list(id = "nivel_edu_total", tipo = "total_cat", var_categoria = "nivel_educativo", filtro = "oc",
+       etiqueta = "Ocupados por nivel educacional"),
+  list(id = "ciuo_1d_total", tipo = "total_cat", var_categoria = "ciuo_1d", filtro = "oc",
+       etiqueta = "Ocupados por grupo ocupacional CIUO08 a 1 dígito")
 )
 
 # ---------------------------------------------------------------------------
@@ -223,14 +290,40 @@ estimar_prop <- function(diseno, var_categoria, filtro, group_vars) {
     arrange(across(all_of(c(group_vars, "categoria"))))
 }
 
+# Total ponderado de cada categoría de `var_categoria` en el universo `filtro`.
+# Misma salida estandarizada que estimar_prop() (`variable_categoria`,
+# `categoria`), pero con el total y la fiabilidad de un total (CV, n, gl).
+estimar_total_cat <- function(diseno, var_categoria, filtro, group_vars) {
+  filtro_sym <- rlang::sym(filtro)
+
+  diseno |>
+    filter(!!filtro_sym == 1) |>
+    group_by(across(all_of(c(group_vars, var_categoria)))) |>
+    summarise(
+      estimacion = survey_total(vartype = "cv", na.rm = TRUE),
+      n = unweighted(n()),
+      gl = n_distinct(psu_id) - n_distinct(estrato),
+      .groups = "drop"
+    ) |>
+    rename(categoria = all_of(var_categoria)) |>
+    mutate(
+      categoria = as.character(categoria),
+      variable_categoria = var_categoria,
+      cv = estimacion_cv * 100,
+      flag = flag_total(cv, n, gl)
+    ) |>
+    arrange(across(all_of(c(group_vars, "categoria"))))
+}
+
 # Se usa `[[` (coincidencia exacta): `$` aceptaría nombres parciales y
 # `spec$var` devolvería `var_categoria` en los indicadores tipo "prop".
 estimar_indicador <- function(diseno, spec, group_vars) {
   switch(
     spec[["tipo"]],
-    total = estimar_total(diseno, spec[["var"]], spec[["filtro"]], group_vars),
-    ratio = estimar_ratio(diseno, spec[["num"]], spec[["den"]], spec[["filtro"]], group_vars),
-    prop  = estimar_prop(diseno, spec[["var_categoria"]], spec[["filtro"]], group_vars),
+    total     = estimar_total(diseno, spec[["var"]], spec[["filtro"]], group_vars),
+    ratio     = estimar_ratio(diseno, spec[["num"]], spec[["den"]], spec[["filtro"]], group_vars),
+    prop      = estimar_prop(diseno, spec[["var_categoria"]], spec[["filtro"]], group_vars),
+    total_cat = estimar_total_cat(diseno, spec[["var_categoria"]], spec[["filtro"]], group_vars),
     stop("Tipo de indicador no reconocido: ", spec[["tipo"]])
   )
 }

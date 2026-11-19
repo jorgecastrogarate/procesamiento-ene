@@ -20,8 +20,8 @@ listado_anual <- list.files(
 
 var_iniciales_anual <- c(
   "ano_trimestre", "fact_anual", "estrato", "id_directorio", "conglomerado",
-  "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico", "b1",
-  "nacionalidad", "cine11_1d", "cine11_2d", "ciso2", "r_p_rev4cl_caenes", "b14_rev4cl_caenes", "plataformas_digitales"
+  "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico", "b1", "b18_codigo",
+  "nacionalidad", "cine11_1d", "cine11_2d", "ciso2", "r_p_rev4cl_caenes", "b14_rev4cl_caenes"
 )
 
 # --- Función de lectura ----------------------------------------------------

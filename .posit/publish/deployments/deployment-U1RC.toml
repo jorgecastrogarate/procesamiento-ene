@@ -10,9 +10,10 @@ id = "01a1791e-2841-d132-7084-715e0c2c2463"
 dashboard_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463"
 direct_url = "https://01a1791e-2841-d132-7084-715e0c2c2463.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463/history"
-deployed_at = "2026-11-10T04:23:36.733Z"
-bundle_id = "01a1c3b2-4d79-be53-91ff-8b9ead9916e3"
+deployed_at = "2026-11-12T03:54:08.861Z"
+bundle_id = "01a1cde4-087b-84c0-c30a-6d342847519f"
 files = [
+    ".posit/assistant/settings.json",
     ".posit/publish/ENE-T8A8.toml",
     ".posit/publish/deployments/deployment-U1RC.toml",
     "app.R",
@@ -38,8 +39,35 @@ files = [
     "test/modulo_ene.qmd",
     "test/www/visor_ciuo_chilevalora.html",
     "www/modulo_ene.html",
+    "www/modulo_ene_files/libs/clipboard/clipboard.min.js",
+    "www/modulo_ene_files/libs/quarto-html/anchor.min.js",
+    "www/modulo_ene_files/libs/quarto-html/light-border.css",
+    "www/modulo_ene_files/libs/quarto-html/popper.min.js",
+    "www/modulo_ene_files/libs/quarto-html/quarto-html-640605f58ae58ee79329c070719e555b.min.css",
+    "www/modulo_ene_files/libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css",
+    "www/modulo_ene_files/libs/quarto-html/tabby.min.js",
+    "www/modulo_ene_files/libs/quarto-html/tippy.css",
+    "www/modulo_ene_files/libs/quarto-html/tippy.umd.min.js",
     "www/modulo_ocupaciones.html",
+    "www/modulo_ocupaciones_files/libs/clipboard/clipboard.min.js",
+    "www/modulo_ocupaciones_files/libs/quarto-html/anchor.min.js",
+    "www/modulo_ocupaciones_files/libs/quarto-html/light-border.css",
+    "www/modulo_ocupaciones_files/libs/quarto-html/popper.min.js",
+    "www/modulo_ocupaciones_files/libs/quarto-html/quarto-html-640605f58ae58ee79329c070719e555b.min.css",
+    "www/modulo_ocupaciones_files/libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css",
+    "www/modulo_ocupaciones_files/libs/quarto-html/tabby.min.js",
+    "www/modulo_ocupaciones_files/libs/quarto-html/tippy.css",
+    "www/modulo_ocupaciones_files/libs/quarto-html/tippy.umd.min.js",
     "www/modulo_portada.html",
+    "www/modulo_portada_files/libs/clipboard/clipboard.min.js",
+    "www/modulo_portada_files/libs/quarto-html/anchor.min.js",
+    "www/modulo_portada_files/libs/quarto-html/light-border.css",
+    "www/modulo_portada_files/libs/quarto-html/popper.min.js",
+    "www/modulo_portada_files/libs/quarto-html/quarto-html-640605f58ae58ee79329c070719e555b.min.css",
+    "www/modulo_portada_files/libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css",
+    "www/modulo_portada_files/libs/quarto-html/tabby.min.js",
+    "www/modulo_portada_files/libs/quarto-html/tippy.css",
+    "www/modulo_portada_files/libs/quarto-html/tippy.umd.min.js",
 ]
 
 [connect_cloud]
@@ -76,6 +104,8 @@ files = [
     "!/test/styles.css",
     "!/test/visor_ciuo_chilevalora.html",
     "!/test/visor_ciuo_chilevalora.qmd",
+    "/.posit",
+    "/.posit/assistant",
 ]
 validate = true
 product_type = "connect_cloud"

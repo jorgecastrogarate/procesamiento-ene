@@ -9,7 +9,7 @@ iframe_modulo <- function(src, titulo) {
     src = src,
     title = titulo,
     class = "modulo-iframe",
-    loading = "lazy"
+    loading = "eager"
   )
 }
 

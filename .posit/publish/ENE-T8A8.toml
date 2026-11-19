@@ -31,6 +31,8 @@ files = [
     "!/test/styles.css",
     "!/test/visor_ciuo_chilevalora.html",
     "!/test/visor_ciuo_chilevalora.qmd",
+    "/.posit",
+    "/.posit/assistant",
 ]
 validate = true
 product_type = "connect_cloud"

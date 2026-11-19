@@ -10,16 +10,24 @@ sexo_etq       <- c("1" = "Hombres", "2" = "Mujeres")
 territorio_etq <- c(tarapaca = "Tarapacá", nacional = "Nacional")
 flag_etq       <- c(a = "Poco fiable", b = "No fiable")
 
-# --- Diccionario de categorías (externo) ----------------------------------------
-# data/diccionario_categorias.csv con columnas:
-#   indicador, codigo, grupo_nombre, orden
-# Para sumar una categoría nueva NO se toca el código: se agregan filas al csv.
-# Si el script encuentra códigos sin etiqueta, escribe una plantilla con los
-# pendientes y se detiene.
-ruta_dic       <- "data/diccionario_categorias.csv"
-ruta_pendiente <- "data/diccionario_categorias_pendiente.csv"
-
-dic <- read_csv(ruta_dic, col_types = cols(.default = col_character(), orden = col_integer()))
+# --- Orden de presentación de las categorías -----------------------------------
+# Las glosas ya vienen en el csv (columna `categoria`, generadas en
+# fiabilidad_anual.R), por lo que no se necesita diccionario. Esta lista solo
+# define el orden en que se muestran, por variable. Lo que no figure aquí
+# (p. ej. una variable nueva) va al final, en orden alfabético; ciuo_1d no se
+# lista porque sus glosas parten con el número del grupo.
+orden_categorias <- list(
+  cat_ocupacional = c("Empleador/a", "Trabajador/a por cuenta propia",
+                      "Contratista dependiente", "Asalariado/a del sector privado",
+                      "Asalariado/a del sector público", "Otras categorías"),
+  act_economica   = c("Minería", "Industria manufacturera", "Construcción", "Comercio",
+                      "Transporte y almacenamiento", "Hotelería y servicios de comida",
+                      "Administración pública", "Enseñanza", "Salud y asistencia social",
+                      "Otros sectores"),
+  nivel_educativo = c("Educación básica o menos", "Educación media H-C",
+                      "Educación media T-P", "Educación superior de ciclo corto (TNS)",
+                      "Educación superior profesional y posgrado", "Sin clasificación")
+)
 
 # --- Lectura de ambos archivos ---------------------------------------------------
 archivos <- c("data/ene_anual_tarapaca_fiabilidad.csv",   # ajustar nombres
@@ -32,11 +40,11 @@ d <- read_csv(
     ano = col_integer(), sexo = col_character(), flag = col_character(),
     indicador = col_character(), desagregacion = col_character(),
     territorio = col_character(), variable_categoria = col_character(),
-    categoria = col_character()      # en el csv es el CÓDIGO de la categoría
+    categoria = col_character()      # en el csv es la GLOSA de la categoría
   )
 ) |>
-  rename(codigo = categoria, variable = variable_categoria) |>
-  mutate(codigo = na_if(codigo, ""), variable = na_if(variable, ""))
+  rename(grupo_nombre = categoria, variable = variable_categoria) |>
+  mutate(grupo_nombre = na_if(grupo_nombre, ""), variable = na_if(variable, ""))
 
 # --- Controles previos ------------------------------------------------------------
 flags_raros <- setdiff(na.omit(unique(d$flag)), names(flag_etq))
@@ -52,29 +60,33 @@ d <- d |>
       TRUE                     ~ NA_character_            # agrega aquí otras desagregaciones
     ),
     territorio_nombre = coalesce(unname(territorio_etq[territorio]), str_to_title(territorio)),
-    # tipo de indicador: con código de categoría = distribución (proporciones que suman 1)
-    tipo = if_else(!is.na(codigo), "distribucion", "serie")
-  ) |>
-  left_join(dic, by = c("indicador", "codigo"))
+    # tipo de indicador: con categoría = distribución (proporciones que suman 1) o,
+    # si el id termina en "_total", totales por categoría (personas)
+    tipo = case_when(
+      is.na(grupo_nombre)         ~ "serie",
+      endsWith(indicador, "_total") ~ "total_cat",
+      TRUE                        ~ "distribucion"
+    )
+  )
 
 if (anyNA(d$categoria)) {
   stop("Desagregaciones sin categoría: ",
        paste(unique(d$desagregacion[is.na(d$categoria)]), collapse = ", "))
 }
 
-# Códigos sin etiqueta -> plantilla para completar
-pendientes <- d |>
-  filter(!is.na(codigo), is.na(grupo_nombre)) |>
-  distinct(indicador, codigo) |>
-  mutate(grupo_nombre = "", orden = suppressWarnings(as.integer(codigo))) |>
-  arrange(indicador, orden)
-if (nrow(pendientes)) {
-  write_csv(pendientes, ruta_pendiente)
-  stop("Hay ", nrow(pendientes), " códigos sin etiqueta. Completa ", ruta_pendiente,
-       " (columna grupo_nombre), agrégalo a ", ruta_dic, " y vuelve a ejecutar.")
-}
+# Orden de las categorías dentro de cada variable (NA en indicadores tipo "serie")
+d <- d |>
+  group_by(variable) |>
+  mutate(orden = if (is.na(first(variable))) {
+    NA_integer_
+  } else {
+    previo  <- orden_categorias[[first(variable)]]
+    niveles <- c(previo, sort(setdiff(unique(grupo_nombre), previo)))
+    match(grupo_nombre, niveles)
+  }) |>
+  ungroup()
 
-repetidos <- d |> count(indicador, territorio, desagregacion, categoria, codigo, ano) |> filter(n > 1)
+repetidos <- d |> count(indicador, territorio, desagregacion, categoria, grupo_nombre, ano) |> filter(n > 1)
 if (nrow(repetidos)) stop("Hay ", nrow(repetidos), " combinaciones repetidas; revisa los CSV.")
 
 # Las proporciones de una distribución deben sumar 1 por (indicador, territorio,
@@ -107,11 +119,11 @@ salida <- d |>
     indicador, tipo, variable,
     ano,
     desagregacion, categoria,
-    grupo = codigo, grupo_nombre, orden,          # null en indicadores tipo "serie"
+    grupo = grupo_nombre, grupo_nombre, orden,    # null en indicadores tipo "serie"
     territorio, territorio_nombre,
     estimacion = if_else(tipo == "distribucion" | startsWith(indicador, "t_"),
                          round(estimacion, 4),    # proporciones y tasas: 0-1
-                         round(estimacion, 0)),   # conteos: personas
+                         round(estimacion, 0)),   # conteos y totales: personas
     flag = unname(flag_etq[flag])                 # "Poco fiable", "No fiable" o null
   ) |>
   arrange(indicador, territorio, desagregacion, categoria, ano, orden)
@@ -134,8 +146,8 @@ cat_base <- d |>
   )
 
 cat_categorias <- d |>
-  filter(tipo == "distribucion") |>
-  distinct(indicador, grupo = codigo, grupo_nombre, orden) |>
+  filter(tipo != "serie") |>
+  distinct(indicador, grupo = grupo_nombre, grupo_nombre, orden) |>
   arrange(indicador, orden) |>
   group_by(indicador) |>
   summarise(categorias = list(tibble(grupo, grupo_nombre, orden)), .groups = "drop")

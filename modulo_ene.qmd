@@ -5,7 +5,7 @@ format:
   html:
     theme: none
     toc: false
-    embed-resources: true
+    embed-resources: false
 ---
 
 <!--
@@ -16,19 +16,21 @@ format:
                  territorio, territorio_nombre, estimacion, flag.
 
   Pestaña «Anuales»: requiere data/json/ene_indicadores_anuales.json. Cada registro:
-                 indicador, tipo ("serie" | "distribucion"), variable, ano, desagregacion,
-                 categoria, grupo, grupo_nombre, orden, territorio, territorio_nombre,
-                 estimacion, flag.
-    - tipo "serie" (totales y tasas): barras por año, agrupadas por Total/Hombres/Mujeres.
-    - tipo "distribucion": barras agrupadas por categoría (un año) o apiladas al 100% (por año).
-    - Si todas las categorías traen `orden` se respeta; si no, se ordenan por valor.
+                 indicador, tipo ("serie" | "distribucion" | "total_cat"), variable, ano,
+                 desagregacion, categoria, grupo, grupo_nombre, orden, territorio,
+                 territorio_nombre, estimacion, flag.
+    - tipo "serie" (totales y tasas): barras por año; «Total» o «Por sexo» agrupado.
+    - tipo "distribucion": no se lista; sus % se usan como etiquetas en los indicadores *_total.
+    - tipo "total_cat" (indicadores *_total): barras horizontales con el total de ocupados
+      por categoría, para un año elegido (o apiladas al 100% con toda la serie).
 
-  Los JSON se incrustan al renderizar con el shortcode include, así que el HTML
+  El JSON se incrusta al renderizar con el shortcode include, así que el HTML
   resultante es un solo archivo que funciona con doble clic (sin servidor).
   Si cambias el JSON, vuelve a renderizar.
 
   Para ajustar nombres de indicadores, colores y rangos de periodo, edita las
-  constantes NOMBRES, COLORES y PERIODOS al inicio del script.
+  constantes NOMBRES, COLORES y PERIODOS al inicio del script. La frecuencia de
+  etiquetas y de valores se define en PASOS.
 -->
 
 ```{=html}
@@ -129,6 +131,8 @@ format:
   #ene .tip thead th { font-size: .7rem; font-weight: 600; color: var(--suave); padding-bottom: .25rem; border-bottom: 1px solid var(--linea); }
   #ene .tip tbody th { font-weight: 600; }
   #ene .tip .sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .4rem; background: var(--c); }
+  #ene .tip .fv { display: block; font-size: .72rem; font-weight: 600; color: var(--ambar); }
+  #ene .tip .fv.nf { color: var(--rojo); }
   #ene .tip td small { color: var(--suave); margin-left: .3rem; }
   #ene .tip td.nd { color: var(--suave); }
   #ene .tip tr.fl td { padding-top: 0; padding-bottom: .3rem; font-size: .78rem; font-weight: 600; color: var(--ambar); }
@@ -196,12 +200,16 @@ format:
     display: inline-block; width: .8rem; height: .7rem; vertical-align: -1px; margin: 0 .2rem 0 .1rem;
     background: repeating-linear-gradient(45deg, #51636f 0 2px, #fff 2px 4px); border: 1px solid #51636f;
   }
+  #ene #ene-comp button, #ene #ea-comp button { border-radius: 4px; }
+  #ene details.pers { margin: 0 0 1rem; }
+  #ene details.pers summary { cursor: pointer; font-weight: 600; font-size: .92rem; margin-bottom: .7rem; }
+  #ene .grupo input[type="text"] { padding: .38rem .6rem; font-size: .9rem; min-width: 16rem; border: 1px solid #9fb0b9; border-radius: 4px; }
 </style>
 
 <div id="ene" lang="es">
   <header class="ene-cab">
     <h1>Indicadores del mercado laboral</h1>
-    <p>Elige la periodicidad y un indicador para explorar los datos.</p>
+    <p>Elige la periodicidad (trimestres móviles o años) y un indicador para explorar los datos. Personaliza el gráfico, elige el periodo, título y etiquetas, y descárgalo en formato PNG.<br>Selecciona ver datos en tabla para descargar los datos en formato Excel y generar tus propias visualizaciones</p>
   </header>
 
   <div class="tabs" role="tablist" aria-label="Periodicidad de los indicadores">
@@ -222,11 +230,18 @@ format:
         <span id="ene-lbl-terr">Región</span>
         <div class="seg" id="ene-terr"></div>
       </div>
+      <div class="grupo" id="ene-g-comp" role="group" aria-labelledby="ene-lbl-comp">
+        <span id="ene-lbl-comp">Compáralo con</span>
+        <div class="seg" id="ene-comp"></div>
+      </div>
       <div class="grupo" role="group" aria-labelledby="ene-lbl-per">
         <span id="ene-lbl-per">Período</span>
         <div class="seg" id="ene-per"></div>
       </div>
+      <div class="grupo"><label for="ene-d0">Desde</label><select id="ene-d0"></select></div>
+      <div class="grupo"><label for="ene-d1">Hasta</label><select id="ene-d1"></select></div>
     </div>
+    <details class="pers"><summary>Personaliza el gráfico</summary><div class="barra" id="ene-pers"></div></details>
 
     <div class="encab">
       <h2 id="ene-titulo"></h2>
@@ -266,23 +281,35 @@ format:
           <span id="ea-lbl-terr">Región</span>
           <div class="seg" id="ea-terr"></div>
         </div>
-        <div class="grupo" id="ea-g-per" role="group" aria-labelledby="ea-lbl-per">
-          <span id="ea-lbl-per">Período</span>
-          <div class="seg" id="ea-per"></div>
+        <div class="grupo" id="ea-g-comp" role="group" aria-labelledby="ea-lbl-comp" hidden>
+          <span id="ea-lbl-comp">Compáralo con</span>
+          <div class="seg" id="ea-comp"></div>
         </div>
         <div class="grupo" id="ea-g-vista" role="group" aria-labelledby="ea-lbl-vista" hidden>
           <span id="ea-lbl-vista">Gráfico</span>
           <div class="seg" id="ea-vista"></div>
         </div>
+        <div class="grupo" id="ea-g-sexo" role="group" aria-labelledby="ea-lbl-sexo">
+          <span id="ea-lbl-sexo">Población</span>
+          <div class="seg" id="ea-sexo"></div>
+        </div>
         <div class="grupo" id="ea-g-ano" hidden>
           <label for="ea-ano">Año</label>
           <select id="ea-ano"></select>
         </div>
-        <div class="grupo" id="ea-g-sexo" role="group" aria-labelledby="ea-lbl-sexo" hidden>
-          <span id="ea-lbl-sexo">Población</span>
-          <div class="seg" id="ea-sexo"></div>
+        <div class="grupo" id="ea-g-per" role="group" aria-labelledby="ea-lbl-per">
+          <span id="ea-lbl-per">Período</span>
+          <div class="seg" id="ea-per"></div>
         </div>
+        <div class="grupo" id="ea-g-d0"><label for="ea-d0">Desde</label><select id="ea-d0"></select></div>
+        <div class="grupo" id="ea-g-d1"><label for="ea-d1">Hasta</label><select id="ea-d1"></select></div>
       </div>
+      <details class="pers"><summary>Personaliza el gráfico</summary><div class="barra" id="ea-pers">
+        <div class="grupo" id="ea-g-etq" role="group" aria-labelledby="ea-lbl-etq" hidden>
+          <span id="ea-lbl-etq">Valores</span>
+          <div class="seg" id="ea-etq"></div>
+        </div>
+      </div></details>
 
       <div class="encab">
         <h2 id="ea-titulo"></h2>
@@ -336,12 +363,13 @@ format:
     t_des: "Tasa de desocupación",
     t_oi: "Tasa de ocupación informal",
     t_osi: "Tasa de ocupación sector informal",
-    t_pj: "Tasa de ocupación población joven",
+    t_pj: "Tasa de ocupación población joven (15-29 años)",
     t_pej: "Tasa de ocupación población en edad de jubilar",
     t_ehc: "Tasa de ocupación población con enseñanza media (H-C)",
     t_emtp: "Tasa de ocupación población con enseñanza media (T-P)", 
     t_tns: "Tasa de ocupación población con técnico de nivel superior",
-    t_pro: "Tasa de ocupación población con grado universitario"  
+    t_pro: "Tasa de ocupación población con grado universitario y superior",
+    t_dpj: "Tasa de desocupación población joven (15-29 años)"
   };
   // Color de cada serie (categoria)
   const COLORES = { Total: "#1C2E5E", Hombres: "#41D8CF", Mujeres: "#4142D9" };
@@ -362,6 +390,12 @@ format:
   const LAG_TRIMESTRE = 1;   // "trimestre móvil anterior": el mes anterior
   const LAG_ANIO = 12;       // "año anterior": 12 meses antes
 
+  // Frecuencia de etiquetas y de valores, en trimestres móviles (cada punto de la serie es uno; 12 = 1 año)
+  const PASOS = [["auto", "Automática"], [1, "Cada trimestre"], [2, "Cada 2 trimestres"], [3, "Cada 3 trimestres"], [4, "Cada 4 trimestres"],
+                 [6, "Cada 6 trimestres"], [12, "Cada 1 año"], [24, "Cada 2 años"], [36, "Cada 3 años"], [60, "Cada 5 años"]];
+  // Valores por defecto de la personalización (el botón «Restablecer» vuelve a ellos)
+  const PERS0 = { paso: "auto", ancla: "fin", vals: "no", titulo: "" };
+
   /* ---------- Utilidades ---------- */
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -379,6 +413,10 @@ format:
     const y = Math.floor(idx / 12), m = idx % 12;
     return `${MESES[(m + 11) % 12]}-${MESES[(m + 1) % 12]} ${y + (m === 11 ? 1 : 0)}`;
   };
+  const ym = (i) => `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}`;
+  const etqLineas = (i) => etiqueta(i).split(" ");   // ["ene-mar", "2024"]
+  const _cx = document.createElement("canvas").getContext?.("2d") ?? null;
+  const anchoTxt = (t, px = 12) => { if (!_cx) return t.length * px * 0.58; _cx.font = `${px}px Ubuntu, system-ui, sans-serif`; return _cx.measureText(t).width; };
   const ordenar = (lista, orden) => [...lista].sort((a, b) => {
     const ia = orden.indexOf(a), ib = orden.indexOf(b);
     return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.localeCompare(b, "es");
@@ -406,7 +444,7 @@ format:
   const indicadores = ordenar(datos.keys(), ORDEN_IND);
 
   /* ---------- Referencias y estado ---------- */
-  const elInd = $("ene-ind"), elTerr = $("ene-terr"), elPer = $("ene-per");
+  const elInd = $("ene-ind"), elTerr = $("ene-terr"), elPer = $("ene-per"), elD0 = $("ene-d0"), elD1 = $("ene-d1"), elComp = $("ene-comp");
   const elTitulo = $("ene-titulo"), elSub = $("ene-sub"), elLey = $("ene-ley");
   const elGraf = $("ene-graf"), elPista = $("ene-pista"), elLive = $("ene-live"), elTabla = $("ene-tabla");
   const btnXlsx = $("ene-xlsx"), btnPng = $("ene-png");
@@ -417,7 +455,8 @@ format:
     return;
   }
 
-  const state = { ind: null, terr: null, per: PERIODO_INICIAL, ocultas: new Set(), cur: null };
+  const TERR_NAC = "nacional";   // código del territorio contra el que se compara
+  const state = { comp: false, ind: null, terr: null, per: PERIODO_INICIAL, d0: null, d1: null, ...PERS0, ocultas: new Set(), cur: null };
   let geo = null;   // geometría del gráfico vigente
   let tip = null, cursorG = null, svgEl = null;
 
@@ -451,9 +490,16 @@ format:
     const cats = ordenar(t.cats.keys(), ORDEN_SERIES);
     let min = Infinity, max = -Infinity;
     for (const m of t.cats.values()) for (const i of m.keys()) { if (i < min) min = i; if (i > max) max = i; }
-    const p = PERIODOS.find((x) => x.id === state.per) ?? PERIODOS[0];
-    const i1 = max, i0 = Math.max(min, i1 - p.meses);
-    return { t, cats, visibles: cats.filter((c) => !state.ocultas.has(c)), i0, i1, tasa: esTasa(state.ind) };
+    const p = PERIODOS.find((x) => x.id === state.per);   // sin coincidencia = rango personalizado (Desde/Hasta)
+    let i1 = max, i0 = Math.max(min, max - (p ? p.meses : Infinity));
+    if (!p) {
+      i0 = Math.min(max, Math.max(min, state.d0 ?? min)); i1 = Math.min(max, Math.max(min, state.d1 ?? max));
+      if (i0 > i1) [i0, i1] = [i1, i0];
+    }
+    // Comparación: mismo indicador a nivel nacional (solo si se está viendo otra región)
+    const tn = state.comp && esTasa(state.ind) && state.terr !== TERR_NAC ? datos.get(state.ind)?.get(TERR_NAC) ?? null : null;
+    const visibles = cats.filter((c) => !state.ocultas.has(c));
+    return { t, tn, cats, visibles, visN: tn ? visibles.filter((k) => tn.cats.has(k)) : [], i0, i1, min, max, tasa: esTasa(state.ind) };
   }
 
   /* ---------- Escala y ejes ---------- */
@@ -467,31 +513,36 @@ format:
     return t;
   }
   function ticksX(i0, i1, ancho) {
-    const maxTicks = Math.max(2, Math.floor(ancho / 120));
-    const paso = [1, 3, 6, 12, 24, 36, 60].find((p) => Math.floor((i1 - i0) / p) + 1 <= maxTicks) ?? 60;
+    let paso = Number(state.paso);
+    if (!paso) {   // automática: según el ancho de las etiquetas
+      const maxT = Math.max(2, Math.floor(ancho / (anchoTxt(etqLineas(i1)[0]) + 28)));
+      paso = [1, 3, 6, 12, 24, 36, 60, 120].find((p) => Math.floor((i1 - i0) / p) + 1 <= maxT) ?? 120;
+    }
     const t = [];
-    for (let i = i1; i >= i0; i -= paso) t.unshift(i);
-    return t;
+    if (state.ancla === "ini") for (let i = i0; i <= i1; i += paso) t.push(i);
+    else for (let i = i1; i >= i0; i -= paso) t.unshift(i);
+    return { t, paso };
   }
 
   /* ---------- Dibujo ---------- */
   // Puntos de las series visibles dentro del período elegido
   function prepararSeries(c) {
-    const series = c.visibles.map((cat) => {
-      const mapa = c.t.cats.get(cat);
-      const pts = [];
+    const armar = (cat, t, nac) => {
+      const mapa = t.cats.get(cat), pts = [];
       for (let i = c.i0; i <= c.i1; i++) {
         const r = mapa.get(i);
         if (r && r.v != null) pts.push({ i, v: r.v, flag: r.flag });
       }
-      return { cat, mapa, pts };
-    });
+      return { cat, mapa, pts, nac };
+    };
+    const series = [...c.visibles.map((k) => armar(k, c.t, false)), ...c.visN.map((k) => armar(k, c.tn, true))];
     return { series, todos: series.flatMap((s) => s.pts.map((p) => p.v)) };
   }
 
   // Ejes, rejilla, líneas y marcadores (sin interacción); lo usan la pantalla y la imagen PNG
   function construirGrafico(c, series, todos, W, H, tasa, mr = 18) {
-    const m = { t: 14, r: mr, b: 40, l: W < 560 ? 54 : 66 };
+    const m = { t: state.vals === "no" ? 14 : 26, r: mr, b: 56, l: W < 560 ? 54 : 66 };
+    const { t: tx } = ticksX(c.i0, c.i1, W - m.l - m.r);
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
     // El eje Y siempre parte de 0 (o del mínimo, si hubiera valores negativos)
     const yMin = Math.min(0, ...todos);
@@ -511,11 +562,11 @@ format:
     }
     marcas += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}" stroke="#9fb0b9" stroke-width="1"/>`;
     // Eje X
-    for (const i of ticksX(c.i0, c.i1, iw)) {
-      const x = X(i);
-      const ancla = x - 48 < 0 ? "start" : x + 48 > W ? "end" : "middle";
-      marcas += `<line x1="${x}" x2="${x}" y1="${m.t + ih}" y2="${m.t + ih + 5}" stroke="#9fb0b9"/>` +
-        `<text x="${x}" y="${m.t + ih + 20}" text-anchor="${ancla}" font-size="12" fill="#51636f">${esc(etiqueta(i))}</text>`;
+    for (const i of tx) {
+      const x = X(i), y0 = m.t + ih, [l1, l2] = etqLineas(i);
+      marcas += `<line x1="${x}" x2="${x}" y1="${y0}" y2="${y0 + 5}" stroke="#9fb0b9"/>` +
+        `<text text-anchor="${x - 30 < 0 ? "start" : x + 30 > W ? "end" : "middle"}" font-size="12" fill="#51636f">` +
+        `<tspan x="${x}" y="${y0 + 20}">${esc(l1)}</tspan><tspan x="${x}" y="${y0 + 34}">${esc(l2 ?? "")}</tspan></text>`;
     }
     // Líneas (se cortan donde falta el dato)
     for (const s of series) {
@@ -525,13 +576,23 @@ format:
         previo = p.i;
       }
       const col = colorDe(s.cat);
-      marcas += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${s.cat === "Total" ? 2.75 : 2.25}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      marcas += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${s.cat === "Total" ? 2.75 : 2.25}"${s.nac ? ' stroke-dasharray="7 5"' : ""} stroke-linejoin="round" stroke-linecap="round"/>`;
       const mostrarTodos = s.pts.length <= 30;
-      for (const p of s.pts) {
+      for (const p of s.nac ? [] : s.pts) {
         if (p.flag) {
           marcas += `<circle cx="${X(p.i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4" fill="#fff" stroke="${col}" stroke-width="2"/>`;
         } else if (mostrarTodos) {
           marcas += `<circle cx="${X(p.i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.5" fill="${col}"/>`;
+        }
+      }
+      // Valores escritos sobre la línea
+      if (state.vals !== "no" && s.pts.length && !s.nac) {
+        const k = Number(state.vals) || Math.max(1, Math.ceil(40 / (iw / Math.max(1, c.i1 - c.i0))));   // «Automática»: evita solapes
+        const sel = s.pts.filter((p) => (state.ancla === "ini" ? p.i - c.i0 : c.i1 - p.i) % k === 0);
+        for (const p of new Set(sel)) {
+          const x = X(p.i), y = Y(p.v);
+          marcas += `<text x="${x.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="${x + 26 > W ? "end" : x - 26 < 0 ? "start" : "middle"}" ` +
+            `font-size="11" font-weight="600" fill="${col}" stroke="#fff" stroke-width="3" paint-order="stroke">${fmtValor(p.v, tasa)}</text>`;
         }
       }
     }
@@ -544,7 +605,7 @@ format:
     const nombreT = nombreTerr.get(state.terr) ?? state.terr;
     btnXlsx.disabled = !c; btnPng.disabled = !c;
 
-    elTitulo.textContent = nombreInd(state.ind);
+    elTitulo.textContent = state.titulo.trim() || nombreInd(state.ind);
     elLey.innerHTML = ""; elTabla.innerHTML = ""; elGraf.innerHTML = ""; tip = cursorG = svgEl = geo = null;
 
     if (!c) {
@@ -554,11 +615,13 @@ format:
       return;
     }
 
-    elSub.textContent = `${nombreT}. ${tasa ? "Porcentaje" : "Personas"}. Trimestres móviles de ${etiqueta(c.i0)} a ${etiqueta(c.i1)}.`;
+    elSub.textContent = `${nombreT}${c.tn ? " y nivel nacional (línea punteada)" : ""}. ${tasa ? "Porcentaje" : "Personas"}. Trimestres móviles de ${etiqueta(c.i0)} a ${etiqueta(c.i1)}.`;
 
     elLey.innerHTML = c.cats.map((cat) =>
       `<button type="button" data-serie="${esc(cat)}" aria-pressed="${!state.ocultas.has(cat)}" style="--c:${colorDe(cat)}">` +
-      `<span class="sw"></span>${esc(cat)}</button>`).join("");
+      `<span class="sw"></span>${esc(cat)}</button>`).join("") +
+      (c.tn ? `<span class="it"><svg width="30" height="8" aria-hidden="true"><line x1="0" x2="30" y1="4" y2="4" stroke="#51636f" stroke-width="2" stroke-dasharray="7 5"/></svg>` +
+        `Punteada: ${esc(nombreTerr.get(TERR_NAC))}</span>` : "");
 
     const { series, todos } = prepararSeries(c);
     if (!todos.length) {
@@ -590,8 +653,8 @@ format:
   }
 
   /* ---------- Tooltip ---------- */
-  function calculos(cat, idx, c) {
-    const mapa = c.t.cats.get(cat);
+  function calculos(cat, idx, c, t = c.t) {
+    const mapa = t.cats.get(cat);
     const r = mapa.get(idx);
     const v = r?.v ?? null;
     return {
@@ -601,12 +664,12 @@ format:
     };
   }
 
-  function filaTip(cat, idx, c) {
-    const { r, v, dT, dA } = calculos(cat, idx, c);
+  function filaTip(cat, idx, c, t = c.t, suf = "") {
+    const { r, v, dT, dA } = calculos(cat, idx, c, t);
     const celda = (d) => d
       ? `<td>${d.txt}${d.sub ? `<small>${d.sub}</small>` : ""}</td>`
       : `<td class="nd">s/d</td>`;
-    let h = `<tr><th scope="row"><span class="sw" style="--c:${colorDe(cat)}"></span>${esc(cat)}</th>` +
+    let h = `<tr><th scope="row"><span class="sw" style="--c:${colorDe(cat)}"></span>${esc(cat + suf)}</th>` +
       (v == null ? `<td class="nd">s/d</td>` : `<td>${fmtValor(v, c.tasa)}</td>`) + celda(dT) + celda(dA) + `</tr>`;
     if (r?.flag) h += `<tr class="fl${r.flag === "No fiable" ? " nf" : ""}"><td colspan="4">\u26A0 ${esc(r.flag)}</td></tr>`;
     return h;
@@ -628,7 +691,9 @@ format:
     for (const s of geo.series) {
       const r = s.mapa.get(idx);
       if (r && r.v != null) {
-        g += `<circle cx="${x}" cy="${Y(r.v)}" r="5" fill="${r.flag ? "#fff" : colorDe(s.cat)}" stroke="${colorDe(s.cat)}" stroke-width="2.5"/>`;
+        g += s.nac
+          ? `<rect x="${x - 4}" y="${Y(r.v) - 4}" width="8" height="8" fill="#fff" stroke="${colorDe(s.cat)}" stroke-width="2.5"/>`
+          : `<circle cx="${x}" cy="${Y(r.v)}" r="5" fill="${r.flag ? "#fff" : colorDe(s.cat)}" stroke="${colorDe(s.cat)}" stroke-width="2.5"/>`;
       }
     }
     cursorG.innerHTML = g;
@@ -637,7 +702,8 @@ format:
     tip.innerHTML = `<span class="t1">Trimestre móvil</span><span class="t2">${esc(periodo)}</span>` +
       `<table><thead><tr><th scope="col">Serie</th><th scope="col">${c.tasa ? "Tasa" : "Total"}</th>` +
       `<th scope="col">Var. mensual</th><th scope="col">Var. anual</th></tr></thead><tbody>` +
-      c.visibles.map((cat) => filaTip(cat, idx, c)).join("") + `</tbody></table>`;
+      c.visibles.map((cat) => filaTip(cat, idx, c)).join("") +
+      c.visN.map((cat) => filaTip(cat, idx, c, c.tn, " (Nacional)")).join("") + `</tbody></table>`;
     tip.hidden = false;
 
     // Posición: a la derecha del cursor si cabe; si no, a la izquierda
@@ -670,11 +736,12 @@ format:
   /* ---------- Tabla alternativa ---------- */
   function renderTabla(c) {
     if (!c.visibles.length) return;
+    const cols = [...c.visibles.map((k) => ({ k, t: c.t, etq: k })), ...c.visN.map((k) => ({ k, t: c.tn, etq: `${k} (Nacional)` }))];
     let h = `<table><thead><tr><th scope="col">Trimestre móvil</th>` +
-      c.visibles.map((cat) => `<th scope="col" class="num">${esc(cat)}</th>`).join("") + `</tr></thead><tbody>`;
+      cols.map((x) => `<th scope="col" class="num">${esc(x.etq)}</th>`).join("") + `</tr></thead><tbody>`;
     for (let i = c.i1; i >= c.i0; i--) {
-      h += `<tr><th scope="row">${esc(periodoDe(i, c))}</th>` + c.visibles.map((cat) => {
-        const r = c.t.cats.get(cat).get(i);
+      h += `<tr><th scope="row">${esc(periodoDe(i, c))}</th>` + cols.map((x) => {
+        const r = x.t.cats.get(x.k).get(i);
         const fl = r?.flag ? `<span class="fl${r.flag === "No fiable" ? " nf" : ""}">\u26A0 ${esc(r.flag)}</span>` : "";
         return `<td class="num">${fl}${fmtValor(r?.v ?? null, c.tasa)}</td>`;
       }).join("") + `</tr>`;
@@ -739,8 +806,8 @@ format:
     `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
   const nombreArchivo = (ext) => {
-    const per = { "12": "1-año", "24": "2-años", "60": "5-años", todo: "serie-completa" }[state.per] ?? state.per;
-    return `ene_${state.ind}_${state.terr}_${per}.${ext}`;
+    const per = { "12": "1-año", "24": "2-años", "60": "5-años", todo: "serie-completa" }[state.per] ?? `${ym(state.d0 ?? 0)}_a_${ym(state.d1 ?? 0)}`;
+    return `ene_${state.ind}_${state.terr}${state.comp && esTasa(state.ind) && state.terr !== TERR_NAC ? "_vs-nacional" : ""}_${per}.${ext}`;
   };
   function descargarBlob(blob, nombre) {
     const url = URL.createObjectURL(blob);
@@ -758,21 +825,22 @@ format:
     const est = c.tasa ? 3 : 2;
 
     // Hoja "Datos": una fila por trimestre móvil, en orden cronológico
-    const enc = ["Trimestre móvil", "Mes central", ...cats, ...cats.map((k) => `Fiabilidad ${k}`)];
+    const cols = [...cats.map((k) => ({ k, t: c.t, etq: k })), ...c.visN.map((k) => ({ k, t: c.tn, etq: `${k} (Nacional)` }))];
+    const enc = ["Trimestre móvil", "Mes central", ...cols.map((x) => x.etq), ...cols.map((x) => `Fiabilidad ${x.etq}`)];
     let filas = `<row r="1">${enc.map((t, i) => celdaTxt(colLetra(i) + 1, t, 1)).join("")}</row>`;
     let n = 1;
     for (let i = c.i0; i <= c.i1; i++) {
       n++;
       const serie = Math.round(Date.UTC(Math.floor(i / 12), i % 12, 1) / 86400000) + 25569;   // fecha serial de Excel
       let celdas = celdaTxt("A" + n, periodoDe(i, c)) + celdaNum("B" + n, serie, 4);
-      cats.forEach((cat, j) => {
-        const r = c.t.cats.get(cat).get(i);
+      cols.forEach((x, j) => {
+        const r = x.t.cats.get(x.k).get(i);
         if (r && r.v != null) celdas += celdaNum(colLetra(2 + j) + n, r.v, est);
-        if (r && r.flag) celdas += celdaTxt(colLetra(2 + cats.length + j) + n, r.flag);
+        if (r && r.flag) celdas += celdaTxt(colLetra(2 + cols.length + j) + n, r.flag);
       });
       filas += `<row r="${n}">${celdas}</row>`;
     }
-    const anchos = [18, 12, ...cats.map(() => 14), ...cats.map(() => 20)];
+    const anchos = [18, 12, ...cols.map(() => 14), ...cols.map(() => 24)];
     const hojaDatos = XML + `<worksheet ${NS}><sheetViews><sheetView workbookViewId="0">` +
       `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
       `<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` +
@@ -782,10 +850,10 @@ format:
     const info = [
       ["Indicador", nombreInd(state.ind)],
       ["Código del indicador", state.ind],
-      ["Región", nombreT],
+      ["Región", nombreT + (c.tn ? " y nivel nacional" : "")],
       ["Unidad", c.tasa ? "Porcentaje (los valores se guardan como proporción y se muestran en %)" : "Personas"],
       ["Período exportado", `${etiqueta(c.i0)} a ${etiqueta(c.i1)}`],
-      ["Series incluidas", cats.join(", ")],
+      ["Series incluidas", cols.map((x) => x.etq).join(", ")],
       ["Filas", "Un trimestre móvil por fila, en orden cronológico; «Mes central» es el mes al que se asigna cada trimestre móvil."],
       ["Fiabilidad", "Las columnas «Fiabilidad» indican los datos poco fiables o no fiables; si están vacías, el dato no tiene marca."],
       ["Exportado el", new Date().toLocaleString("es-CL")]
@@ -847,21 +915,25 @@ format:
 
     let y = mg, capa = "";
     // Título: indicador + período
-    const titulo = `${nombreInd(state.ind)}, ${etiqueta(c.i0)} a ${etiqueta(c.i1)}`;
+    const titulo = state.titulo.trim() || `${nombreInd(state.ind)}, ${etiqueta(c.i0)} a ${etiqueta(c.i1)}`;
     for (const l of envolver(titulo, W - 2 * mg, (t) => medir(t, 22, 700))) {
       capa += `<text x="${mg}" y="${y + 22}" font-size="22" font-weight="700" fill="#12263a">${esc(l)}</text>`;
       y += 28;
     }
     y += 4;
     capa += `<text x="${mg}" y="${y + 14}" font-size="14" fill="#51636f">` +
-      `${esc(`${nombreT}. ${c.tasa ? "Porcentaje" : "Personas"}. Cada punto es un trimestre móvil.`)}</text>`;
+      `${esc(`${nombreT}${c.tn ? " y nivel nacional (línea punteada)" : ""}. ${c.tasa ? "Porcentaje" : "N° de personas (estimación)"}. Cada punto es un trimestre móvil.${state.titulo.trim() ? ` ${etiqueta(c.i0)} a ${etiqueta(c.i1)}.` : ""}`)}</text>`;
     y += 30;
     // Leyenda
     let x = mg;
-    for (const s of series) {
+    for (const s of series.filter((q) => !q.nac)) {
       capa += `<circle cx="${x + 6}" cy="${y + 8}" r="6" fill="${colorDe(s.cat)}"/>` +
         `<text x="${x + 18}" y="${y + 13}" font-size="14" fill="#12263a">${esc(s.cat)}</text>`;
       x += 18 + medir(s.cat, 14, 400) + 26;
+    }
+    if (c.tn) {
+      capa += `<line x1="${x}" x2="${x + 28}" y1="${y + 8}" y2="${y + 8}" stroke="#51636f" stroke-width="2" stroke-dasharray="7 5"/>` +
+        `<text x="${x + 36}" y="${y + 13}" font-size="14" fill="#12263a">${esc("Punteada: " + nombreTerr.get(TERR_NAC))}</text>`;
     }
     y += 30;
     // Gráfico
@@ -916,6 +988,16 @@ format:
       `<button type="button" data-terr="${esc(t)}" aria-pressed="${t === state.terr}"${disp.has(t) ? "" : ` disabled title="Sin datos de este indicador"`}>${esc(nombreTerr.get(t))}</button>`).join("");
     elPer.innerHTML = PERIODOS.map((p) =>
       `<button type="button" data-per="${p.id}" aria-pressed="${p.id === state.per}">${p.etq}</button>`).join("");
+    // Comparación con el nivel nacional (solo si se ve otra región y el indicador tiene datos nacionales)
+    const hayNac = esTasa(state.ind) && state.terr !== TERR_NAC && disp.has(TERR_NAC);
+    $("ene-g-comp").hidden = !esTasa(state.ind);   // la comparación nacional solo aplica a las tasas
+    elComp.innerHTML = `<button type="button" aria-pressed="${state.comp && hayNac}"${hayNac ? "" : ` disabled title="Disponible al elegir una región distinta de Nacional"`}>Nivel nacional</button>`;
+    // Desde / Hasta: todos los trimestres móviles disponibles; reflejan siempre el rango que se está mostrando
+    const c = contexto();
+    for (const [el, v] of [[elD0, c?.i0], [elD1, c?.i1]]) {
+      el.innerHTML = "";
+      if (c) { for (let i = c.min; i <= c.max; i++) el.add(new Option(etiqueta(i), i)); el.value = v; }
+    }
   }
 
   function elegirIndicador(ind, { actualizarHash = true } = {}) {
@@ -947,6 +1029,36 @@ format:
     if (state.ocultas.has(cat)) state.ocultas.delete(cat);
     else if (c && c.visibles.length > 1) state.ocultas.add(cat);   // siempre queda al menos una serie
     dibujar();
+  });
+
+  elComp.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b || b.disabled) return;
+    state.comp = !state.comp; state.cur = null; pintarControles(); dibujar();
+  });
+
+  /* ---------- Rango y personalización ---------- */
+  const alRango = (ev) => {
+    let a = Number(elD0.value), b = Number(elD1.value);
+    if (a > b) { if (ev.target === elD0) b = a; else a = b; }
+    state.per = "custom"; state.d0 = a; state.d1 = b; state.cur = null; pintarControles(); dibujar();
+  };
+  elD0.addEventListener("input", alRango); elD1.addEventListener("input", alRango);
+
+  const campo = (id, etq, ops, val) => `<div class="grupo"><label for="${id}">${etq}</label><select id="${id}">` +
+    ops.map(([v, t]) => `<option value="${v}"${String(v) === val ? " selected" : ""}>${t}</option>`).join("") + `</select></div>`;
+  const MAPA = [["ene-paso", "paso"], ["ene-ancla", "ancla"], ["ene-vals", "vals"], ["ene-tit", "titulo"]];
+  $("ene-pers").innerHTML =
+    campo("ene-paso", "Etiquetas eje X (horizontal)", PASOS, state.paso) +
+    campo("ene-ancla", "Contar etiquetas eje X desde", [["fin", "El último dato"], ["ini", "El primer dato"]], state.ancla) +
+    campo("ene-vals", "Etiquetas sobre la línea (dentro del gráfico)", [["no", "Ninguno"], ...PASOS], state.vals) +
+    `<div class="grupo"><label for="ene-tit">Título del gráfico</label><input type="text" id="ene-tit" placeholder="Ej: Tasa de desocupación, periodo jul-sep 2021 - jul-sep 2026"></div>` +
+    `<div class="grupo"><span>&nbsp;</span><button type="button" class="btn" id="ene-reset">Restablecer</button></div>`;
+  for (const [id, k] of MAPA) $(id).addEventListener("input", (ev) => { state[k] = ev.target.value; state.cur = null; dibujar(); });
+  $("ene-reset").addEventListener("click", () => {
+    Object.assign(state, PERS0, { per: PERIODO_INICIAL });
+    for (const [id, k] of MAPA) $(id).value = state[k];
+    pintarControles(); dibujar();
   });
 
   // Puntero (ratón y tacto) y teclado
@@ -997,7 +1109,7 @@ format:
     "en las tasas las diferencias se expresan en puntos porcentuales (pp). Los datos poco fiables o no fiables se señalan con \u26A0 y con un círculo vacío.";
   llenarIndicadores();
   const inicial = location.hash.slice(1);
-  elegirIndicador(datos.has(inicial) ? inicial : indicadores[0], { actualizarHash: false });
+  elegirIndicador(datos.has(inicial) ? inicial : datos.has("t_des") ? "t_des" : indicadores[0], { actualizarHash: false });
 })();
 </script>
 
@@ -1018,10 +1130,18 @@ format:
   // Nombres de los indicadores trimestrales (se reutilizan) más los de distribución.
   const NOMBRES = {
     ...U.NOMBRES,
-    ciuo_1d: "Ocupados por grupo ocupacional (CIUO-08, 1 dígito)",
-    nivel_edu: "Nivel educacional (CINE 2011, 1 dígito)"
+    cat_ocup: "Distribución de ocupados por categoría ocupacional (CISO-18)",
+    act_econ: "Distribución de ocupados por actividad económica (CAENES)",
+    nivel_edu: "Distribución de ocupados por nivel educacional (CINE 2011)",
+    ciuo_1d: "Distribución de ocupados por grupo ocupacional (CIUO-08, 1 dígito)",
+    cat_ocup_total: "Ocupados por categoría ocupacional (CISO-18)",
+    act_econ_total: "Ocupados por actividad económica (CAENES)",
+    nivel_edu_total: "Ocupados por nivel educacional (CINE 2011)",
+    ciuo_1d_total: "Ocupados por grupo ocupacional (CIUO-08, 1 dígito)"
   };
-  const ORDEN_IND_A = [...ORDEN_IND, "ciuo_1d", "nivel_edu"];
+  const ORDEN_IND_A = [...ORDEN_IND,
+    "cat_ocup_total", "act_econ_total", "nivel_edu_total", "ciuo_1d_total",
+    "cat_ocup", "act_econ", "nivel_edu", "ciuo_1d"];
   // Filtros de período, en años hacia atrás desde el último dato (solo indicadores de totales y tasas)
   const PERIODOS = [
     { id: "5", anos: 5, etq: "5 años" },
@@ -1029,11 +1149,20 @@ format:
     { id: "todo", anos: Infinity, etq: "Serie completa" }
   ];
   const PERIODO_INICIAL = "10";
-  const VISTAS = [{ id: "agrupadas", etq: "Agrupadas" }, { id: "apiladas", etq: "Apiladas 100%" }];
-  // Colores de las categorías en las barras apiladas (en el orden en que se apilan)
+  // Gráfico: «apilada» divide la barra Total en hombres y mujeres; «agrupada» dibuja una barra por serie
+  const VISTAS = [{ id: "apilada", etq: "Serie" }, { id: "agrupada", etq: "Por año" }];
+  // Colores de las categorías en las barras apiladas al 100% (en el orden en que se apilan)
   const PALETA = ["#1C2E5E", "#41D8CF", "#4142D9", "#E69F00", "#CC79A7", "#009E73",
                   "#D55E00", "#56B4E9", "#8C564B", "#BCBD22", "#7F3C8D", "#E7298A"];
   const COLOR_RESIDUAL = "#aab6bd";
+  // Personalización de las barras por año: frecuencia de etiquetas del eje X y de valores sobre las barras, en años
+  const PASOS = [["auto", "Automática"], [1, "Cada año"], [2, "Cada 2 años"], [3, "Cada 3 años"], [5, "Cada 5 años"], [10, "Cada 10 años"]];
+  // Valores por defecto de la personalización (el botón «Restablecer» vuelve a ellos)
+  const PERS0 = { paso: "auto", ancla: "fin", vals: "no", titulo: "" };
+  const POBS = [{ id: "total", etq: "Total" }, { id: "sexo", etq: "Por sexo" }];
+  const ETQS = [{ id: "pct", etq: "Porcentaje" }, { id: "total", etq: "Personas" }, { id: "ambos", etq: "Ambos" }];
+  const IND_INICIAL = "t_des";
+  const TERR_NAC = "nacional";   // territorio contra el que se compara (solo en tasas)
   // Categorías "residuales": van siempre al final cuando las categorías se ordenan por valor
   const RESIDUAL = /^(sin informaci|no sabe|no responde|sin dato)/i;
   const FAM = "'Ubuntu', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
@@ -1068,7 +1197,7 @@ format:
   const datos = new Map(), nombreTerr = new Map();
   for (const r of crudo) {
     if (!datos.has(r.indicador)) {
-      datos.set(r.indicador, { tipo: r.tipo || (r.grupo != null ? "distribucion" : "serie"), variable: r.variable ?? null, terr: new Map() });
+      datos.set(r.indicador, { tipo: r.tipo || (r.grupo == null ? "serie" : r.indicador.endsWith("_total") ? "total_cat" : "distribucion"), variable: r.variable ?? null, terr: new Map() });
     }
     const d = datos.get(r.indicador);
     if (!d.terr.has(r.territorio)) d.terr.set(r.territorio, { filas: [], idx: new Map(), grupos: new Map() });
@@ -1086,13 +1215,16 @@ format:
     t.cats = ordenar([...new Set(t.filas.map((f) => f.cat))], ORDEN_SERIES);
   }
   const territorios = ordenar([...nombreTerr.keys()], ORDEN_TERR);
-  const indicadores = ordenar([...datos.keys()], ORDEN_IND_A);
+  // Las distribuciones (%) ya no se listan: sus datos se integran como etiquetas en «Ocupados por…»
+  const indicadores = ordenar([...datos.keys()].filter((i) => datos.get(i).tipo !== "distribucion"), ORDEN_IND_A);
 
   /* ---------- Referencias y estado ---------- */
   const elInd = $("ea-ind"), elTerr = $("ea-terr"), elPer = $("ea-per"), elVista = $("ea-vista");
-  const elAno = $("ea-ano"), elSexo = $("ea-sexo");
-  const gPer = $("ea-g-per"), gVista = $("ea-g-vista"), gAno = $("ea-g-ano"), gSexo = $("ea-g-sexo");
+  const elAno = $("ea-ano"), elSexo = $("ea-sexo"), elEtq = $("ea-etq");
+  const gPer = $("ea-g-per"), gVista = $("ea-g-vista"), gAno = $("ea-g-ano"), gEtq = $("ea-g-etq");
   const elTitulo = $("ea-titulo"), elSub = $("ea-sub"), elLey = $("ea-ley");
+  const elComp = $("ea-comp"), gComp = $("ea-g-comp");
+  const elD0 = $("ea-d0"), elD1 = $("ea-d1"), gD0 = $("ea-g-d0"), gD1 = $("ea-g-d1");
   const elGraf = $("ea-graf"), elPista = $("ea-pista"), elLive = $("ea-live"), elTabla = $("ea-tabla");
   const btnXlsx = $("ea-xlsx"), btnPng = $("ea-png");
 
@@ -1103,7 +1235,7 @@ format:
     return;
   }
 
-  const state = { ind: null, terr: null, per: PERIODO_INICIAL, vista: "agrupadas", ano: null, sexo: "Total", ocultas: new Set(), cur: null };
+  const state = { ind: null, terr: null, per: PERIODO_INICIAL, vista: "apilada", pob: "total", etq: "pct", ano: null, d0: null, d1: null, comp: false, ...PERS0, cur: null };
   let geo = null, tip = null, cursorG = null, svgEl = null;
 
   /* ---------- Orden de categorías ---------- */
@@ -1121,59 +1253,128 @@ format:
       return valor(b) - valor(a) || porNombre(a, b);
     });
   }
-  function mediaGrupo(t, sexo, grupo) {
-    let s = 0, n = 0;
-    for (const a of t.anos) { const v = t.idx.get(clave(sexo, grupo, a))?.v; if (v != null) { s += v; n++; } }
-    return n ? s / n : -1;
+  /* ---------- Contexto ---------- */
+  // Porcentaje de una categoría: viene de la distribución (indicador sin «_total»); si falta, se calcula con los totales
+  function pctReg(c, cat, grupo, ano) {
+    const p = c.dist?.idx.get(clave(cat, grupo, ano))?.v;
+    if (p != null) return p;
+    const v = c.t.idx.get(clave(cat, grupo, ano))?.v;
+    if (v == null) return null;
+    let s = 0;
+    for (const g of c.t.grupos.keys()) s += c.t.idx.get(clave(cat, g, ano))?.v ?? 0;
+    return s > 0 ? v / s : null;
   }
-  function colorGrupos(grupos) {
-    const m = new Map();
-    let i = 0;
-    for (const g of grupos) m.set(g.grupo, RESIDUAL.test(g.nombre) ? COLOR_RESIDUAL : PALETA[i++ % PALETA.length]);
-    return m;
+  // Texto de la etiqueta según la opción elegida (personas, porcentaje o ambos)
+  function etiqTxt(c, cat, grupo, ano = c.ano) {
+    const r = c.t.idx.get(clave(cat, grupo, ano));
+    if (!r || r.v == null) return "";
+    const p = pctReg(c, cat, grupo, ano);
+    const tp = nf0.format(r.v), pp = p == null ? "s/d" : `${nf1.format(p * 100)}%`;
+    return c.etq === "pct" ? pp : c.etq === "ambos" ? `${tp} (${pp})` : tp;
   }
 
-  /* ---------- Contexto ---------- */
+  // Fiabilidad: el total (personas) y el porcentaje tienen criterios propios y pueden diferir.
+  // fT viene del indicador *_total; fP del indicador de distribución (si no existe, se hereda la del total).
+  const SEV = { "Poco fiable": 1, "No fiable": 2 };
+  const peor = (a, b) => (a == null ? b : b == null ? a : (SEV[b] ?? 0) > (SEV[a] ?? 0) ? b : a);
+  function flagsCat(c, cat, grupo, ano = c.ano) {
+    const fT = c.t.idx.get(clave(cat, grupo, ano))?.flag ?? null;
+    const rp = c.dist?.idx.get(clave(cat, grupo, ano));
+    return { fT, fP: rp ? (rp.flag ?? null) : fT };
+  }
+  // Fiabilidad que corresponde a lo que muestra la etiqueta (con «Ambos», la peor de las dos)
+  function flagEf(c, cat, grupo, ano = c.ano) {
+    const { fT, fP } = flagsCat(c, cat, grupo, ano);
+    return c.etq === "pct" ? fP : c.etq === "ambos" ? peor(fT, fP) : fT;
+  }
+  // Texto de fiabilidad para la tabla
+  function flagTxt(c, cat, grupo, ano = c.ano) {
+    const { fT, fP } = flagsCat(c, cat, grupo, ano);
+    const marca = (t) => `<span class="fl${t === "No fiable" ? " nf" : ""}">\u26A0 `;
+    if (c.etq === "total") return fT ? `${marca(fT)}${esc(fT)}</span>` : "";
+    if (c.etq === "pct") return fP ? `${marca(fP)}${esc(fP)}</span>` : "";
+    if (fT && fT === fP) return `${marca(fT)}${esc(fT)}</span>`;
+    return (fT ? `${marca(fT)}n°: ${esc(fT)}</span>` : "") + (fP ? `${marca(fP)}%: ${esc(fP)}</span>` : "");
+  }
+
   function contexto() {
     const d = datos.get(state.ind), t = d?.terr.get(state.terr);
     if (!t) return null;
-    const dist = d.tipo === "distribucion";
-    const c = { d, t, dist, anos: t.anos, cats: t.cats, pct: dist || esTasa(state.ind) };
-    if (!dist) {
-      const p = PERIODOS.find((x) => x.id === state.per) ?? PERIODOS[1];
+    const cat = d.tipo === "total_cat";
+    const c = { d, t, cat, anos: t.anos, cats: t.cats, pct: esTasa(state.ind), etq: state.etq };
+
+    // Series a dibujar: «Total» (barra simple) o «Por sexo» (barras agrupadas de hombres y mujeres)
+    const hayHM = t.cats.includes("Hombres") && t.cats.includes("Mujeres");
+    const items = [];
+    // En las barras apiladas al 100% solo existe «Total»
+    const apil = cat && state.vista === "apilada" && t.anos.length > 1;
+    if (state.pob === "sexo" && hayHM && !apil) for (const k of ["Hombres", "Mujeres"]) items.push({ nombre: k, cat: k });
+    else if (t.cats.includes("Total")) items.push({ nombre: "Total", cat: "Total" });
+    if (!items.length) items.push({ nombre: t.cats[0], cat: t.cats[0] });
+    c.items = items;
+    c.catsUsadas = t.cats.filter((k) => items.some((it) => it.cat === k));
+    c.legCats = c.catsUsadas;
+    // Comparación con el nivel nacional: solo tasas, otra región distinta de Nacional
+    c.tn = state.comp && !cat && c.pct && state.terr !== TERR_NAC ? d.terr.get(TERR_NAC) ?? null : null;
+    c.catsN = c.tn ? c.catsUsadas.filter((k) => c.tn.cats.includes(k)) : [];
+    // Rango de años elegido con Desde / Hasta
+    const rango = () => {
+      let a0 = state.d0 ?? t.anos[0], a1 = state.d1 ?? t.anos[t.anos.length - 1];
+      if (a0 > a1) [a0, a1] = [a1, a0];
+      const r = t.anos.filter((a) => a >= a0 && a <= a1);
+      return r.length ? r : t.anos;
+    };
+
+    if (!cat) {
+      const p = PERIODOS.find((x) => x.id === state.per);   // sin coincidencia = rango personalizado (Desde/Hasta)
       c.kind = "barras";
-      c.anosVis = p.anos === Infinity ? t.anos : t.anos.slice(-p.anos);
-      c.visibles = t.cats.filter((k) => !state.ocultas.has(k));
-    } else if (state.vista === "apiladas" && t.anos.length > 1) {
-      c.kind = "apiladas";
-      c.sexo = t.cats.includes(state.sexo) ? state.sexo : t.cats[0];
-      c.grupos = ordenarGrupos(t, (g) => mediaGrupo(t, c.sexo, g.grupo));
-      c.colorG = colorGrupos(c.grupos);
+      c.anosVis = p ? (p.anos === Infinity ? t.anos : t.anos.slice(-p.anos)) : rango();
     } else {
-      c.kind = "agrupadas";
+      c.kind = apil ? "apil100" : "horiz";
+      if (apil) c.anosVis = state.per === "custom" ? rango() : t.anos;
       c.ano = t.anos.includes(state.ano) ? state.ano : t.anos[t.anos.length - 1];
-      c.visibles = t.cats.filter((k) => !state.ocultas.has(k));
+      const dd = datos.get(state.ind.replace(/_total$/, ""));
+      c.dist = dd && dd.tipo === "distribucion" ? dd.terr.get(state.terr) : null;
       const ref = t.cats.includes("Total") ? "Total" : t.cats[0];
-      c.grupos = ordenarGrupos(t, (g) => t.idx.get(clave(ref, g.grupo, c.ano))?.v ?? -1);
+      // Orden por valor del año elegido (agrupadas) o por el promedio de todos los años (apiladas)
+      const valor = apil
+        ? (g) => { const v = t.anos.map((a) => t.idx.get(clave(ref, g.grupo, a))?.v).filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : -1; }
+        : (g) => t.idx.get(clave(ref, g.grupo, c.ano))?.v ?? -1;
+      c.grupos = ordenarGrupos(t, valor);
+      if (apil) {
+        c.colorG = new Map();
+        let i = 0;
+        for (const g of c.grupos) c.colorG.set(g.grupo, RESIDUAL.test(g.nombre) ? COLOR_RESIDUAL : PALETA[i++ % PALETA.length]);
+      }
     }
     return c;
   }
 
   /* ---------- Tooltip (contenido) ---------- */
   const celdaDif = (d) => d ? `<td>${d.txt}${d.sub ? `<small>${d.sub}</small>` : ""}</td>` : `<td class="nd">s/d</td>`;
+  // Si las filas traen `p` se agrega la columna de porcentaje
   function tipHtml(t1, t2, colSerie, colVal, filas, pct) {
+    const conP = filas.some((f) => "p" in f);
     return `<span class="t1">${esc(t1)}</span><span class="t2">${esc(t2)}</span>` +
-      `<table><thead><tr><th scope="col">${esc(colSerie)}</th><th scope="col">${esc(colVal)}</th><th scope="col">Var. anual</th></tr></thead><tbody>` +
-      filas.map((f) =>
-        `<tr><th scope="row"><span class="sw" style="--c:${f.color}"></span>${esc(f.nombre)}</th>` +
-        (f.v == null ? `<td class="nd">s/d</td>` : `<td>${fmtValor(f.v, pct)}</td>`) + celdaDif(f.d) + `</tr>` +
-        (f.flag ? `<tr class="fl${f.flag === "No fiable" ? " nf" : ""}"><td colspan="3">\u26A0 ${esc(f.flag)}</td></tr>` : "")
-      ).join("") + `</tbody></table>`;
+      `<table><thead><tr><th scope="col">${esc(colSerie)}</th><th scope="col">${esc(colVal)}</th>` +
+      (conP ? `<th scope="col">Porcentaje</th>` : "") + `<th scope="col">Var. anual</th></tr></thead><tbody>` +
+      filas.map((f) => {
+        // Con porcentaje, la fiabilidad se marca en cada valor (personas: f.flag; porcentaje: f.flagP)
+        const fv = (fl) => fl ? `<span class="fv${fl === "No fiable" ? " nf" : ""}">\u26A0 ${esc(fl)}</span>` : "";
+        return `<tr><th scope="row"><span class="sw" style="--c:${f.color}"></span>${esc(f.nombre)}</th>` +
+          (f.v == null ? `<td class="nd">s/d</td>` : `<td>${fmtValor(f.v, pct)}${conP ? fv(f.flag) : ""}</td>`) +
+          (conP ? (f.p == null ? `<td class="nd">s/d</td>` : `<td>${nf1.format(f.p * 100)}%${fv(f.flagP)}</td>`) : "") +
+          celdaDif(f.d) + `</tr>` +
+          (!conP && f.flag ? `<tr class="fl${f.flag === "No fiable" ? " nf" : ""}"><td colspan="3">\u26A0 ${esc(f.flag)}</td></tr>` : "");
+      }).join("") + `</tbody></table>`;
   }
   function liveTxt(titulo, filas, pct) {
     const dic = (d) => (d ? `${d.txt}${d.sub ? " (" + d.sub + ")" : ""}` : "sin dato");
     return `${titulo}. ` + filas.map((f) =>
-      `${f.nombre}: ${fmtValor(f.v, pct)}, respecto del año anterior ${dic(f.d)}` + (f.flag ? `, dato ${f.flag.toLowerCase()}` : "")
+      `${f.nombre}: ${fmtValor(f.v, pct)}, respecto del año anterior ${dic(f.d)}` +
+      ("p" in f
+        ? (f.flag ? `, personas ${f.flag.toLowerCase()}` : "") + (f.flagP ? `, porcentaje ${f.flagP.toLowerCase()}` : "")
+        : (f.flag ? `, dato ${f.flag.toLowerCase()}` : ""))
     ).join(". ");
   }
 
@@ -1190,12 +1391,16 @@ format:
 
   // Columnas: un grupo de barras por año (totales y tasas)
   function construirBarras(c, W, H) {
-    const m = { t: 14, r: 12, b: 40, l: W < 560 ? 54 : 66 };
+    const conVals = state.vals !== "no";
+    // Columnas de cada año: la serie y, si se compara, su equivalente nacional al lado
+    const cols = c.items.flatMap((it) => [{ it, nac: false }, ...(c.catsN.includes(it.cat) ? [{ it, nac: true }] : [])]);
+    const k = cols.length;
+    const m = { t: conVals ? (k > 1 ? 38 : 26) : 14, r: 12, b: 40, l: W < 560 ? 54 : 66 };
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
-    const anos = c.anosVis, ser = c.visibles, n = anos.length, k = ser.length;
-    const reg = (cat, a) => c.t.idx.get(clave(cat, null, a));
+    const anos = c.anosVis, n = anos.length;
+    const reg = (cat, a, nac) => (nac ? c.tn : c.t).idx.get(clave(cat, null, a));
     const todos = [];
-    for (const a of anos) for (const s of ser) { const r = reg(s, a); if (r && r.v != null) todos.push(r.v); }
+    for (const a of anos) for (const x of cols) { const v = reg(x.it.cat, a, x.nac)?.v; if (v != null) todos.push(v); }
     if (!todos.length) return null;
     const yMin = Math.min(0, ...todos), yMax = Math.max(...todos);
     const yt = ticksNice(yMin, yMax > yMin ? yMax : yMin + 1);
@@ -1211,28 +1416,44 @@ format:
         `<text x="${m.l - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="#51636f">${fmtEje(v)}</text>`;
     }
     marcas += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9fb0b9" stroke-width="1"/>`;
-    const paso = Math.max(1, Math.ceil(40 / slot));
+    // Etiquetas del eje X y valores sobre las barras: «Automática» evita solapes; se cuentan desde el primer o el último año
+    const paso = Number(state.paso) || Math.max(1, Math.ceil(40 / slot));
+    const desde = (i) => (state.ancla === "ini" ? i : n - 1 - i);
+    const txtV = (v) => fmtValor(v, c.pct);
+    const kv = conVals ? Number(state.vals) || Math.max(1, Math.ceil((Math.max(...todos.map((v) => medir(txtV(v), 11, 600))) + 8) / slot)) : 1;
     anos.forEach((a, i) => {
       const cx = m.l + slot * (i + 0.5);
-      if ((n - 1 - i) % paso === 0) {
+      if (desde(i) % paso === 0) {
         marcas += `<line x1="${cx}" x2="${cx}" y1="${m.t + ih}" y2="${m.t + ih + 5}" stroke="#9fb0b9"/>` +
           `<text x="${cx}" y="${m.t + ih + 20}" text-anchor="middle" font-size="12" fill="#51636f">${a}</text>`;
       }
-      ser.forEach((s, j) => {
-        const r = reg(s, a);
-        if (!r || r.v == null) return;
+      cols.forEach(({ it, nac }, j) => {
         const x = m.l + slot * i + (slot - gw) / 2 + j * bw;
+        const r = reg(it.cat, a, nac);
+        if (!r || r.v == null) return;
         const ya = Y(r.v), yb = Y(0);
-        marcas += barra(x + 1, Math.min(ya, yb), Math.max(1, bw - 2), Math.abs(yb - ya), colorDe(s), r.flag);
+        if (nac) {   // nacional: barra clara con borde del color de la serie
+          const col = colorDe(it.cat);
+          const rc = `x="${f1(x + 1)}" y="${f1(Math.min(ya, yb))}" width="${f1(Math.max(1, bw - 2))}" height="${f1(Math.abs(yb - ya))}"`;
+          marcas += `<rect ${rc} fill="${col}" fill-opacity=".25" stroke="${col}" stroke-width="1.5"/>` +
+            (r.flag ? `<rect ${rc} fill="url(#ea-rayas)" opacity=".5"/>` : "");
+        } else marcas += barra(x + 1, Math.min(ya, yb), Math.max(1, bw - 2), Math.abs(yb - ya), colorDe(it.cat), r.flag);
+        if (conVals && desde(i) % kv === 0) {
+          // Con varias barras por año los valores se escalonan en altura para no pisarse
+          const ty = r.v >= 0 ? ya - 6 - (k > 1 && j % 2 ? 12 : 0) : ya + 14 + (k > 1 && j % 2 ? 12 : 0);
+          marcas += `<text x="${f1(x + bw / 2)}" y="${f1(ty)}" text-anchor="middle" font-size="11" font-weight="600" fill="${colorDe(it.cat)}" ` +
+            `stroke="#fff" stroke-width="3" paint-order="stroke">${esc(txtV(r.v))}</text>`;
+        }
       });
     });
 
     const info = (i) => {
       const a = anos[i];
-      const filas = ser.map((s) => {
-        const r = reg(s, a), v = r?.v ?? null;
-        return { color: colorDe(s), nombre: s, v, flag: r?.flag ?? null, d: fmtDif(v, reg(s, a - 1)?.v ?? null, c.pct) };
-      });
+      const fila = (s, nac) => {
+        const r = reg(s, a, nac), v = r?.v ?? null;
+        return { color: colorDe(s), nombre: nac ? `${s} (Nacional)` : s, v, flag: r?.flag ?? null, d: fmtDif(v, reg(s, a - 1, nac)?.v ?? null, c.pct) };
+      };
+      const filas = [...c.catsUsadas.map((s) => fila(s, false)), ...c.catsN.map((s) => fila(s, true))];
       return { html: tipHtml("Año", String(a), "Serie", c.pct ? "Tasa" : "Total", filas, c.pct), live: liveTxt(`Año ${a}`, filas, c.pct) };
     };
     return { marcas, H, geo: {
@@ -1244,15 +1465,16 @@ format:
     } };
   }
 
-  // Barras horizontales agrupadas: una fila por categoría, una barra por serie (Total/Hombres/Mujeres)
-  function construirAgrupadas(c, W) {
+  // Barras horizontales: una fila por categoría; barra Total o barras agrupadas por sexo.
+  // Cada barra lleva una etiqueta con personas, porcentaje o ambos.
+  function construirHoriz(c, W) {
     const px = W < 560 ? 11 : 12;
     const lblW = Math.round(W < 560 ? W * 0.38 : Math.min(300, W * 0.3));
-    const m = { t: 8, r: 16, b: 34, l: lblW + 10 };
-    const iw = W - m.l - m.r;
-    const ser = c.visibles, k = ser.length, bh = W < 560 ? 12 : 14, gap = 3;
+    const m = { t: 8, r: 30, b: 34, l: lblW + 10 };
+    const items = c.items, k = items.length, bh = k === 1 ? 20 : (W < 560 ? 12 : 14), gap = 3;
     const hBarras = k * bh + (k - 1) * gap;
-    const reg = (cat, g, a = c.ano) => c.t.idx.get(clave(cat, g, a));
+    const reg = (cat, g) => c.t.idx.get(clave(cat, g, c.ano));
+    const finalTxt = (it, g) => etiqTxt(c, it.cat, g);
     const filas = [];
     let y = m.t;
     for (const g of c.grupos) {
@@ -1263,9 +1485,16 @@ format:
     }
     const H = Math.ceil(y + m.b);
     const todos = [];
-    for (const f of filas) for (const s of ser) { const r = reg(s, f.g.grupo); if (r && r.v != null) todos.push(r.v); }
+    let maxEtq = 0;
+    for (const f of filas) for (const it of items) {
+      const v = reg(it.cat, f.g.grupo)?.v;
+      if (v != null) todos.push(v);
+      maxEtq = Math.max(maxEtq, medir(finalTxt(it, f.g.grupo), 11));
+    }
     if (!todos.length) return null;
-    const xt = ticksNice(0, Math.max(...todos) * 1.15 || 1);
+    m.r = Math.max(30, Math.ceil(maxEtq) + 14);
+    const iw = W - m.l - m.r;
+    const xt = ticksNice(0, Math.max(...todos) || 1);
     const x0 = xt[0], x1 = xt[xt.length - 1];
     const X = (v) => m.l + ((v - x0) / (x1 - x0)) * iw;
 
@@ -1273,7 +1502,7 @@ format:
     for (const v of xt) {
       const x = X(v);
       marcas += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${y}" stroke="#e1e8eb" stroke-width="1"/>` +
-        `<text x="${x}" y="${y + 18}" text-anchor="middle" font-size="12" fill="#51636f">${nfEje.format(v * 100)}%</text>`;
+        `<text x="${x}" y="${y + 18}" text-anchor="middle" font-size="12" fill="#51636f">${nf0.format(v)}</text>`;
     }
     for (const f of filas) {
       marcas += `<line x1="0" x2="${W}" y1="${f.y + f.h}" y2="${f.y + f.h}" stroke="#edf1f3" stroke-width="1"/>`;
@@ -1281,23 +1510,26 @@ format:
       marcas += f.lin.map((l, i) =>
         `<text x="${m.l - 8}" y="${f1(ty + i * (px + 3))}" text-anchor="end" font-size="${px}" fill="#12263a">${esc(l)}</text>`).join("");
       const top = f.y + (f.h - hBarras) / 2;
-      ser.forEach((s, j) => {
-        const r = reg(s, f.g.grupo);
-        if (!r || r.v == null) return;
+      items.forEach((it, j) => {
         const by = top + j * (bh + gap);
-        marcas += barra(X(0), by, X(r.v) - X(0), bh, colorDe(s), r.flag) +
-          `<text x="${f1(X(r.v) + 4)}" y="${f1(by + bh - 3)}" font-size="11" fill="#51636f">${fmtValor(r.v, true)}</text>`;
+        const r = reg(it.cat, f.g.grupo);
+        if (!r || r.v == null) return;
+        marcas += barra(X(0), by, X(r.v) - X(0), bh, colorDe(it.cat), flagEf(c, it.cat, f.g.grupo));
+        const tf = finalTxt(it, f.g.grupo);
+        if (tf) marcas += `<text x="${f1(X(r.v) + 4)}" y="${f1(by + bh / 2 + 4)}" font-size="11" fill="#51636f">${esc(tf)}</text>`;
       });
     }
     marcas += `<line x1="${X(0)}" x2="${X(0)}" y1="${m.t}" y2="${y}" stroke="#9fb0b9" stroke-width="1"/>`;
 
     const info = (i) => {
-      const f = filas[i];
-      const lista = ser.map((s) => {
-        const r = reg(s, f.g.grupo), v = r?.v ?? null;
-        return { color: colorDe(s), nombre: s, v, flag: r?.flag ?? null, d: fmtDif(v, reg(s, f.g.grupo, c.ano - 1)?.v ?? null, true) };
+      const f = filas[i], a = c.ano;
+      const lista = c.catsUsadas.map((cat) => {
+        const r = reg(cat, f.g.grupo), v = r?.v ?? null;
+        const { fT, fP } = flagsCat(c, cat, f.g.grupo, a);
+        return { color: colorDe(cat), nombre: cat, v, p: pctReg(c, cat, f.g.grupo, a), flag: fT, flagP: fP,
+          d: fmtDif(v, c.t.idx.get(clave(cat, f.g.grupo, a - 1))?.v ?? null, false) };
       });
-      return { html: tipHtml(`Año ${c.ano}`, f.g.nombre, "Serie", "Porcentaje", lista, true), live: liveTxt(f.g.nombre, lista, true) };
+      return { html: tipHtml(`Año ${a}`, f.g.nombre, "Serie", "Personas", lista, false), live: liveTxt(f.g.nombre, lista, false) };
     };
     return { marcas, H, geo: {
       eje: "y", W, H, m, n: filas.length, info,
@@ -1308,86 +1540,85 @@ format:
     } };
   }
 
-  // Barras horizontales apiladas al 100%: una fila por año, un segmento por categoría
-  function construirApiladas(c, W) {
+  // Barras horizontales apiladas al 100%: serie completa (solo Total), una barra por año
+  function construirApil100(c, W) {
     const m = { t: 8, r: 14, b: 34, l: 50 };
     const iw = W - m.l - m.r;
-    const rowH = W < 560 ? 26 : 30, bh = rowH - 8;
-    const anos = c.anos, n = anos.length;
-    const H = m.t + n * rowH + m.b;
+    const rowH = W < 560 ? 26 : 30, bh = rowH - 8, sep = 0;
+    const filas = [];
+    let y = m.t;
+    for (const a of c.anosVis) { filas.push({ a, it: c.items[0], y, h: rowH }); y += rowH; }
+    const yFin = y;
+    const H = Math.ceil(yFin + m.b);
     const X = (v) => m.l + v * iw;
-    const reg = (g, a) => c.t.idx.get(clave(c.sexo, g, a));
+    const reg = (cat, g, a) => c.t.idx.get(clave(cat, g, a));
     let marcas = DEFS, hay = false;
     for (const v of [0, 0.25, 0.5, 0.75, 1]) {
-      marcas += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${m.t + n * rowH}" stroke="#e1e8eb" stroke-width="1"/>` +
-        `<text x="${X(v)}" y="${m.t + n * rowH + 18}" text-anchor="middle" font-size="12" fill="#51636f">${v * 100}%</text>`;
+      marcas += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${yFin}" stroke="#e1e8eb" stroke-width="1"/>` +
+        `<text x="${X(v)}" y="${yFin + 18}" text-anchor="middle" font-size="12" fill="#51636f">${v * 100}%</text>`;
     }
-    anos.forEach((a, i) => {
-      const y = m.t + i * rowH;
-      marcas += `<text x="${m.l - 8}" y="${f1(y + rowH / 2 + 4)}" text-anchor="end" font-size="12" fill="#51636f">${a}</text>`;
+    for (const f of filas) {
+      marcas += `<text x="${m.l - 8}" y="${f1(f.y + rowH / 2 + 4)}" text-anchor="end" font-size="12" fill="#51636f">${f.a}</text>`;
       let acum = 0;
       for (const g of c.grupos) {
-        const r = reg(g.grupo, a);
-        if (!r || r.v == null || r.v <= 0) continue;
+        const p = pctReg(c, f.it.cat, g.grupo, f.a);
+        if (p == null || p <= 0) continue;
         hay = true;
-        const col = c.colorG.get(g.grupo), w = r.v * iw;
-        marcas += barra(X(acum), y + 4, w, bh, col, r.flag, true);
-        if (w >= 40) {
-          marcas += `<text x="${f1(X(acum) + w / 2)}" y="${f1(y + 4 + bh / 2 + 4)}" text-anchor="middle" font-size="11" font-weight="600" ` +
-            `fill="${colorTexto(col)}">${w >= 60 ? nf1.format(r.v * 100) : nf0.format(r.v * 100)}%</text>`;
+        const col = c.colorG.get(g.grupo), w = p * iw;
+        marcas += barra(X(acum), f.y + 4, w, bh, col, flagEf(c, f.it.cat, g.grupo, f.a), true);
+        const t = etiqTxt(c, f.it.cat, g.grupo, f.a);
+        if (t && medir(t, 11, 600) + 6 <= w) {
+          marcas += `<text x="${f1(X(acum) + w / 2)}" y="${f1(f.y + 4 + bh / 2 + 4)}" text-anchor="middle" font-size="11" font-weight="600" ` +
+            `fill="${colorTexto(col)}">${esc(t)}</text>`;
         }
-        acum += r.v;
+        acum += p;
       }
-    });
+    }
     if (!hay) return null;
 
     const info = (i) => {
-      const a = anos[i];
+      const f = filas[i];
       const lista = c.grupos.map((g) => {
-        const r = reg(g.grupo, a), v = r?.v ?? null;
-        return { color: c.colorG.get(g.grupo), nombre: g.nombre, v, flag: r?.flag ?? null, d: fmtDif(v, reg(g.grupo, a - 1)?.v ?? null, true) };
+        const r = reg(f.it.cat, g.grupo, f.a), v = r?.v ?? null;
+        const { fT, fP } = flagsCat(c, f.it.cat, g.grupo, f.a);
+        return { color: c.colorG.get(g.grupo), nombre: g.nombre, v, p: pctReg(c, f.it.cat, g.grupo, f.a), flag: fT, flagP: fP,
+          d: fmtDif(v, reg(f.it.cat, g.grupo, f.a - 1)?.v ?? null, false) };
       });
-      return { html: tipHtml(c.sexo, `Año ${a}`, "Categoría", "Porcentaje", lista, true), live: liveTxt(`${c.sexo}, año ${a}`, lista, true) };
+      return { html: tipHtml(f.it.nombre, `Año ${f.a}`, "Categoría", "Personas", lista, false), live: liveTxt(`${f.it.nombre}, año ${f.a}`, lista, false) };
     };
     return { marcas, H, geo: {
-      eje: "y", W, H, m, n, info,
-      slotDe: (_px, py) => Math.min(n - 1, Math.max(0, Math.floor((py - m.t) / rowH))),
-      banda: (i) => ({ x: 0, y: m.t + i * rowH, w: W, h: rowH }),
-      ancla: (i) => m.t + i * rowH + rowH / 2,
-      capa: { x: 0, y: m.t, w: W, h: n * rowH }
+      eje: "y", W, H, m, n: filas.length, info,
+      slotDe: (_px, py) => { const i = filas.findIndex((f) => py < f.y + f.h); return i < 0 ? filas.length - 1 : i; },
+      banda: (i) => ({ x: 0, y: filas[i].y, w: W, h: filas[i].h }),
+      ancla: (i) => filas[i].y + filas[i].h / 2,
+      capa: { x: 0, y: m.t, w: W, h: yFin - m.t }
     } };
   }
 
   const construir = (c, W, Hbarras) =>
     c.kind === "barras" ? construirBarras(c, W, Hbarras ?? (W < 560 ? 290 : 380))
-    : c.kind === "agrupadas" ? construirAgrupadas(c, W) : construirApiladas(c, W);
+    : c.kind === "apil100" ? construirApil100(c, W) : construirHoriz(c, W);
 
   function subtitulo(c) {
     const nt = nombreTerr.get(state.terr) ?? state.terr;
     if (c.kind === "barras") {
       const a0 = c.anosVis[0], a1 = c.anosVis[c.anosVis.length - 1];
-      return `${nt}. ${c.pct ? "Porcentaje" : "Personas"}. ${a0 === a1 ? `Año ${a0}` : `Años ${a0} a ${a1}`}.`;
+      return `${nt}${c.tn ? " y nivel nacional (barras claras)" : ""}. ${c.pct ? "Porcentaje" : "Personas"}. ${a0 === a1 ? `Año ${a0}` : `Años ${a0} a ${a1}`}.`;
     }
-    if (c.kind === "agrupadas") return `${nt}. Distribución porcentual por categoría, ${c.ano}.`;
-    return `${nt}. ${c.sexo}. Composición porcentual por año; cada barra suma 100%.`;
+    if (c.kind === "apil100") return `${nt}. Distribución por categoría y año. Cada barra suma 100%.`;
+    return `${nt}. Personas ocupadas por categoría y su distribución porcentual, ${c.ano}.`;
   }
-  const itemsLeyenda = (c) => c.kind === "apiladas"
+  const itemsLeyenda = (c) => c.kind === "apil100"
     ? c.grupos.map((g) => ({ nombre: g.nombre, color: c.colorG.get(g.grupo) }))
-    : c.visibles.map((k) => ({ nombre: k, color: colorDe(k) }));
-
-  function leyendaHtml(c) {
-    if (c.kind === "apiladas") {
-      return c.grupos.map((g) => `<span class="it" style="--c:${c.colorG.get(g.grupo)}"><span class="sw"></span>${esc(g.nombre)}</span>`).join("");
-    }
-    return c.cats.map((cat) =>
-      `<button type="button" data-serie="${esc(cat)}" aria-pressed="${!state.ocultas.has(cat)}" style="--c:${colorDe(cat)}">` +
-      `<span class="sw"></span>${esc(cat)}</button>`).join("");
-  }
+    : [...c.legCats.map((k) => ({ nombre: k, color: colorDe(k) })),
+       ...(c.tn ? [{ nombre: `Total ${nombreTerr.get(TERR_NAC)}`, color: "#9fb0b9" }] : [])];
+  const leyendaHtml = (c) => itemsLeyenda(c).map((it) =>
+    `<span class="it" style="--c:${it.color}"><span class="sw"></span>${esc(it.nombre)}</span>`).join("");
 
   function dibujar() {
     const c = contexto();
     btnXlsx.disabled = btnPng.disabled = !c;
-    elTitulo.textContent = nombreInd(state.ind);
+    elTitulo.textContent = state.titulo.trim() || nombreInd(state.ind);
     elLey.innerHTML = ""; elTabla.innerHTML = ""; elGraf.innerHTML = ""; elPista.textContent = "";
     tip = cursorG = svgEl = geo = null;
     if (!c) {
@@ -1399,9 +1630,9 @@ format:
     elLey.innerHTML = leyendaHtml(c);
     elGraf.setAttribute("aria-label", c.kind === "barras"
       ? "Gráfico de barras por año. Usa las flechas del teclado para recorrer los años."
-      : c.kind === "agrupadas"
-        ? "Gráfico de barras agrupadas por categoría. Usa las flechas del teclado para recorrer las categorías."
-        : "Gráfico de barras apiladas al 100% por año. Usa las flechas del teclado para recorrer los años.");
+      : c.kind === "apil100"
+        ? "Gráfico de barras apiladas al 100% por año. Usa las flechas del teclado para recorrer las barras."
+        : "Gráfico de barras por categoría. Usa las flechas del teclado para recorrer las categorías.");
 
     const W = Math.max(300, Math.floor(elGraf.clientWidth || 820));
     const g = construir(c, W);
@@ -1418,7 +1649,7 @@ format:
       `<g id="ea-cursor"></g><rect id="ea-capa" x="${capa.x}" y="${capa.y}" width="${capa.w}" height="${capa.h}" fill="transparent" style="cursor:pointer"/></svg>` +
       `<div class="tip" id="ea-tip" hidden></div>`;
     svgEl = elGraf.querySelector("svg"); cursorG = $("ea-cursor"); tip = $("ea-tip");
-    const que = c.kind === "agrupadas" ? "cada categoría" : "cada año";
+    const que = c.kind === "horiz" ? "cada categoría" : c.kind === "apil100" ? "cada barra" : "cada año";
     elPista.innerHTML = `Pasa el cursor sobre el gráfico, tócalo o usa las flechas del teclado para ver ${que}. ` +
       `Las barras rayadas <span class="rayado"></span> marcan un dato poco fiable o no fiable.`;
     renderTabla(c);
@@ -1463,60 +1694,77 @@ format:
   /* ---------- Tabla alternativa ---------- */
   function renderTabla(c) {
     const fl = (r) => r?.flag ? `<span class="fl${r.flag === "No fiable" ? " nf" : ""}">\u26A0 ${esc(r.flag)}</span>` : "";
-    const celda = (r) => `<td class="num">${fl(r)}${fmtValor(r?.v ?? null, c.pct)}</td>`;
     const cab = (primera, cols) => `<table><thead><tr><th scope="col">${esc(primera)}</th>` +
       cols.map((x) => `<th scope="col" class="num">${esc(x)}</th>`).join("") + `</tr></thead><tbody>`;
     let h = "";
     if (c.kind === "barras") {
-      if (!c.visibles.length) return;
-      h = cab("Año", c.visibles);
+      const cs = [...c.catsUsadas.map((k) => ({ k, t: c.t, etq: k })), ...c.catsN.map((k) => ({ k, t: c.tn, etq: `${k} (Nacional)` }))];
+      h = cab("Año", cs.map((x) => x.etq));
       for (const a of [...c.anosVis].reverse()) {
-        h += `<tr><th scope="row">${a}</th>` + c.visibles.map((k) => celda(c.t.idx.get(clave(k, null, a)))).join("") + `</tr>`;
+        h += `<tr><th scope="row">${a}</th>` + cs.map((x) => {
+          const r = x.t.idx.get(clave(x.k, null, a));
+          return `<td class="num">${fl(r)}${fmtValor(r?.v ?? null, c.pct)}</td>`;
+        }).join("") + `</tr>`;
       }
-    } else if (c.kind === "agrupadas") {
-      if (!c.visibles.length) return;
-      h = cab(`Categoría (${c.ano})`, c.visibles);
-      for (const g of c.grupos) {
-        h += `<tr><th scope="row">${esc(g.nombre)}</th>` + c.visibles.map((k) => celda(c.t.idx.get(clave(k, g.grupo, c.ano)))).join("") + `</tr>`;
+    } else if (c.kind === "apil100") {
+      h = cab("Año", c.grupos.map((g) => g.nombre));
+      const it = c.items[0];
+      for (const a of [...c.anosVis].reverse()) {
+        h += `<tr><th scope="row">${a}</th>` + c.grupos.map((g) =>
+          `<td class="num">${flagTxt(c, it.cat, g.grupo, a)}${esc(etiqTxt(c, it.cat, g.grupo, a) || "s/d")}</td>`).join("") + `</tr>`;
       }
     } else {
-      h = cab(`Año (${c.sexo})`, c.grupos.map((g) => g.nombre));
-      for (const a of [...c.anos].reverse()) {
-        h += `<tr><th scope="row">${a}</th>` + c.grupos.map((g) => celda(c.t.idx.get(clave(c.sexo, g.grupo, a)))).join("") + `</tr>`;
+      h = cab(`Categoría (${c.ano})`, c.catsUsadas);
+      for (const g of c.grupos) {
+        h += `<tr><th scope="row">${esc(g.nombre)}</th>` + c.catsUsadas.map((k) => {
+          return `<td class="num">${flagTxt(c, k, g.grupo)}${esc(etiqTxt(c, k, g.grupo) || "s/d")}</td>`;
+        }).join("") + `</tr>`;
       }
     }
     elTabla.innerHTML = h + `</tbody></table>`;
   }
 
   /* ---------- Exportar a Excel ---------- */
-  const nombreArchivo = (ext) => `ene_anual_${state.ind}_${state.terr}.${ext}`;
+  const nombreArchivo = (ext) => `ene_anual_${state.ind}_${state.terr}${state.comp && esTasa(state.ind) && state.terr !== TERR_NAC ? "_vs-nacional" : ""}.${ext}`;
   function exportarExcel() {
     const c = contexto();
     if (!c) return;
-    const cats = c.kind === "apiladas" ? c.cats : c.visibles;
+    const cats = c.catsUsadas;
     if (!cats.length) return;
     const nombreT = nombreTerr.get(state.terr) ?? state.terr;
     const est = c.pct ? 3 : 2;
-    const pre = c.dist ? ["Año", "Código", "Categoría"] : ["Año"];
-    const grupos = c.dist ? c.grupos : [null];
-    const anos = c.dist ? c.anos : c.anosVis;
+    const pre = c.cat ? ["Año", "Categoría"] : ["Año"];
+    const grupos = c.cat ? c.grupos : [null];
+    const anos = c.kind === "horiz" ? c.anos : c.anosVis;
 
-    const enc = [...pre, ...cats, ...cats.map((k) => `Fiabilidad ${k}`)];
+    const pcts = c.cat ? cats : [];   // en «Ocupados por…» se agrega el porcentaje de cada categoría
+    const cols = [...cats.map((k) => ({ k, t: c.t, etq: k })), ...(c.cat ? [] : c.catsN).map((k) => ({ k, t: c.tn, etq: `${k} (Nacional)` }))];
+    const enc = [...pre, ...cols.map((x) => x.etq), ...pcts.map((k) => `% ${k}`), ...cols.map((x) => `Fiabilidad ${c.cat ? "personas " : ""}${x.etq}`),
+      ...pcts.map((k) => `Fiabilidad % ${k}`)];
     let filas = `<row r="1">${enc.map((t, i) => celdaTxt(colLetra(i) + 1, t, 1)).join("")}</row>`;
     let n = 1;
     for (const a of anos) for (const g of grupos) {
       n++;
       let celdas = celdaNum("A" + n, a);
-      if (g) celdas += celdaTxt("B" + n, g.grupo) + celdaTxt("C" + n, g.nombre);
+      if (g) celdas += celdaTxt("B" + n, g.nombre);
       let vals = "", flags = "";
-      cats.forEach((cat, j) => {
-        const r = c.t.idx.get(clave(cat, g ? g.grupo : null, a));
+      cols.forEach((x, j) => {
+        const cat = x.k;
+        const r = x.t.idx.get(clave(cat, g ? g.grupo : null, a));
         if (r && r.v != null) vals += celdaNum(colLetra(pre.length + j) + n, r.v, est);
-        if (r && r.flag) flags += celdaTxt(colLetra(pre.length + cats.length + j) + n, r.flag);
+        if (c.cat) {
+          const p = pctReg(c, cat, g.grupo, a);
+          if (p != null) vals += celdaNum(colLetra(pre.length + cols.length + j) + n, p, 3);
+        }
+        if (r && r.flag) flags += celdaTxt(colLetra(pre.length + cols.length + pcts.length + j) + n, r.flag);
+        if (c.cat) {
+          const fP = flagsCat(c, cat, g.grupo, a).fP;
+          if (fP) flags += celdaTxt(colLetra(pre.length + 2 * cols.length + pcts.length + j) + n, fP);
+        }
       });
       filas += `<row r="${n}">${celdas}${vals}${flags}</row>`;
     }
-    const anchos = [8, ...(c.dist ? [10, 46] : []), ...cats.map(() => 14), ...cats.map(() => 20)];
+    const anchos = [8, ...(c.cat ? [46] : []), ...cols.map(() => 14), ...pcts.map(() => 12), ...cols.map(() => 20), ...pcts.map(() => 20)];
     const hojaDatos = XML + `<worksheet ${NS}><sheetViews><sheetView workbookViewId="0">` +
       `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
       `<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` +
@@ -1525,11 +1773,11 @@ format:
     const info = [
       ["Indicador", nombreInd(state.ind)],
       ["Código del indicador", state.ind],
-      ["Región", nombreT],
+      ["Región", nombreT + (c.tn ? " y nivel nacional" : "")],
       ["Unidad", c.pct ? "Porcentaje (los valores se guardan como proporción y se muestran en %)" : "Personas"],
       ["Años exportados", `${anos[0]} a ${anos[anos.length - 1]}`],
-      ["Series incluidas", cats.join(", ")],
-      ["Filas", c.dist ? "Una fila por año y categoría; las categorías de un mismo año y serie suman 100%." : "Un año por fila, en orden cronológico."],
+      ["Series incluidas", cols.map((x) => x.etq).join(", ")],
+      ["Filas", c.cat ? "Una fila por año y categoría; valores en personas y porcentaje de cada categoría dentro de su serie (las categorías de un mismo año y serie suman 100%)." : "Un año por fila, en orden cronológico."],
       ["Fiabilidad", "Las columnas «Fiabilidad» indican los datos poco fiables o no fiables; si están vacías, el dato no tiene marca."],
       ["Exportado el", new Date().toLocaleString("es-CL")]
     ];
@@ -1572,7 +1820,7 @@ format:
     const g = construir(c, W, 400);
     if (!g) return;
     let y = mg, capa = "";
-    for (const l of envolver(nombreInd(state.ind), W - 2 * mg, (t) => medir(t, 22, 700))) {
+    for (const l of envolver(state.titulo.trim() || nombreInd(state.ind), W - 2 * mg, (t) => medir(t, 22, 700))) {
       capa += `<text x="${mg}" y="${y + 22}" font-size="22" font-weight="700" fill="#12263a">${esc(l)}</text>`;
       y += 28;
     }
@@ -1620,11 +1868,11 @@ format:
 
   /* ---------- Controles ---------- */
   function llenarIndicadores() {
-    const ser = indicadores.filter((i) => datos.get(i).tipo !== "distribucion");
+    const ser = indicadores.filter((i) => datos.get(i).tipo === "serie");
     const grupos = [
       ["Personas", ser.filter((i) => !esTasa(i))],
       ["Tasas", ser.filter(esTasa)],
-      ["Distribuciones", indicadores.filter((i) => datos.get(i).tipo === "distribucion")]
+      ["Ocupados por categoría", indicadores.filter((i) => datos.get(i).tipo === "total_cat")]
     ];
     elInd.innerHTML = grupos.filter(([, l]) => l.length).map(([tit, l]) =>
       `<optgroup label="${tit}">` + l.map((i) => `<option value="${esc(i)}">${esc(nombreInd(i))}</option>`).join("") + `</optgroup>`).join("");
@@ -1632,23 +1880,42 @@ format:
 
   function pintarControles() {
     elInd.value = state.ind;
-    const d = datos.get(state.ind), dist = d.tipo === "distribucion", t = d.terr.get(state.terr);
+    const d = datos.get(state.ind), cat = d.tipo === "total_cat", t = d.terr.get(state.terr);
     elTerr.innerHTML = territorios.map((x) =>
       `<button type="button" data-terr="${esc(x)}" aria-pressed="${x === state.terr}"${d.terr.has(x) ? "" : ` disabled title="Sin datos de este indicador"`}>${esc(nombreTerr.get(x))}</button>`).join("");
-    gPer.hidden = dist;
-    gVista.hidden = !dist;
-    gAno.hidden = !(dist && state.vista === "agrupadas");
-    gSexo.hidden = !(dist && state.vista === "apiladas");
+    gPer.hidden = cat;
+    gVista.hidden = !cat;
+    // Comparación con el nivel nacional: solo para tasas
+    const tasaInd = !cat && esTasa(state.ind);
+    const hayNac = tasaInd && state.terr !== TERR_NAC && d.terr.has(TERR_NAC);
+    gComp.hidden = !tasaInd;
+    elComp.innerHTML = `<button type="button" aria-pressed="${state.comp && hayNac}"${hayNac ? "" : ` disabled title="Disponible al elegir una región distinta de Nacional"`}>Nivel nacional</button>`;
+    // «Por sexo» no existe en las barras apiladas al 100%
+    elSexo.closest(".grupo").hidden = cat && state.vista === "apilada" && !!t && t.anos.length > 1;
+    gAno.hidden = !(cat && (state.vista === "agrupada" || !t || t.anos.length < 2));
+    gEtq.hidden = !cat;
     elPer.innerHTML = PERIODOS.map((p) =>
       `<button type="button" data-per="${p.id}" aria-pressed="${p.id === state.per}">${p.etq}</button>`).join("");
-    if (dist && t) {
-      const unAno = t.anos.length < 2;
-      elVista.innerHTML = VISTAS.map((v) =>
-        `<button type="button" data-vista="${v.id}" aria-pressed="${v.id === state.vista}"${v.id === "apiladas" && unAno ? ` disabled title="Se necesita más de un año"` : ""}>${v.etq}</button>`).join("");
+    elSexo.innerHTML = POBS.map((p) =>
+      `<button type="button" data-pob="${p.id}" aria-pressed="${p.id === state.pob}">${p.etq}</button>`).join("");
+    const unAno = !t || t.anos.length < 2;
+    elVista.innerHTML = VISTAS.map((v) =>
+      `<button type="button" data-vista="${v.id}" aria-pressed="${v.id === state.vista}"${v.id === "apilada" && unAno ? ` disabled title="Se necesita más de un año"` : ""}>${v.etq}</button>`).join("");
+    elEtq.innerHTML = ETQS.map((e) =>
+      `<button type="button" data-etq="${e.id}" aria-pressed="${e.id === state.etq}">${e.etq}</button>`).join("");
+    // Desde / Hasta (solo barras por año): reflejan siempre el rango que se está mostrando
+    const c = contexto();
+    const conRango = !!c?.anosVis;   // barras por año y apiladas al 100%
+    for (const [g, el, v] of [[gD0, elD0, c?.anosVis?.[0]], [gD1, elD1, c?.anosVis?.[c.anosVis.length - 1]]]) {
+      g.hidden = !conRango;
+      el.innerHTML = "";
+      if (conRango) { for (const a of t.anos) el.add(new Option(a, a)); el.value = v; }
+    }
+    // Frecuencia de etiquetas y valores: solo aplica a las barras por año
+    for (const g of persBarras) g.hidden = cat;
+    if (cat && t) {
       const ref = t.anos.includes(state.ano) ? state.ano : t.anos[t.anos.length - 1];
       elAno.innerHTML = [...t.anos].reverse().map((a) => `<option value="${a}"${a === ref ? " selected" : ""}>${a}</option>`).join("");
-      elSexo.innerHTML = t.cats.map((k) =>
-        `<button type="button" data-sexo="${esc(k)}" aria-pressed="${k === (t.cats.includes(state.sexo) ? state.sexo : t.cats[0])}">${esc(k)}</button>`).join("");
     }
   }
 
@@ -1658,7 +1925,6 @@ format:
     const d = datos.get(ind);
     if (!state.terr || !d.terr.has(state.terr)) state.terr = territorios.find((x) => d.terr.has(x));
     state.cur = null;
-    if (d.tipo === "distribucion" && d.terr.get(state.terr)?.anos.length < 2) state.vista = "agrupadas";
     if (actualizarHash) history.replaceState(null, "", "#a-" + ind);
     pintarControles();
     dibujar();
@@ -1680,19 +1946,46 @@ format:
     if (!b || b.disabled) return;
     state.vista = b.dataset.vista; state.cur = null; pintarControles(); dibujar();
   });
+  /* ---------- Rango y personalización ---------- */
+  const alRango = (ev) => {
+    let a = Number(elD0.value), b = Number(elD1.value);
+    if (a > b) { if (ev.target === elD0) b = a; else a = b; }
+    state.per = "custom"; state.d0 = a; state.d1 = b; state.cur = null; pintarControles(); dibujar();
+  };
+  elD0.addEventListener("input", alRango); elD1.addEventListener("input", alRango);
+
+  const campo = (id, etq, ops, val) => `<div class="grupo"><label for="${id}">${etq}</label><select id="${id}">` +
+    ops.map(([v, t]) => `<option value="${v}"${String(v) === val ? " selected" : ""}>${t}</option>`).join("") + `</select></div>`;
+  const MAPA = [["ea-paso", "paso"], ["ea-ancla", "ancla"], ["ea-vals", "vals"], ["ea-tit", "titulo"]];
+  $("ea-pers").insertAdjacentHTML("beforeend",
+    campo("ea-paso", "Etiquetas eje X (años)", PASOS, state.paso) +
+    campo("ea-ancla", "Contar etiquetas desde", [["fin", "El último dato"], ["ini", "El primer dato"]], state.ancla) +
+    campo("ea-vals", "Valores sobre las barras", [["no", "Ninguno"], ...PASOS], state.vals) +
+    `<div class="grupo"><label for="ea-tit">Título del gráfico</label><input type="text" id="ea-tit" placeholder="Ej: Tasa de desocupación, años 2015 - 2025"></div>` +
+    `<div class="grupo"><span>&nbsp;</span><button type="button" class="btn" id="ea-reset">Restablecer</button></div>`);
+  const persBarras = ["ea-paso", "ea-ancla", "ea-vals"].map((id) => $(id).closest(".grupo"));
+  for (const [id, k] of MAPA) $(id).addEventListener("input", (ev) => { state[k] = ev.target.value; state.cur = null; dibujar(); });
+  $("ea-reset").addEventListener("click", () => {
+    Object.assign(state, PERS0, { per: PERIODO_INICIAL, d0: null, d1: null });
+    for (const [id, k] of MAPA) $(id).value = state[k];
+    pintarControles(); dibujar();
+  });
+
+  elComp.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b || b.disabled) return;
+    state.comp = !state.comp; state.cur = null; pintarControles(); dibujar();
+  });
   elAno.addEventListener("change", () => { state.ano = Number(elAno.value); state.cur = null; dibujar(); });
   elSexo.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button[data-sexo]");
+    const b = ev.target.closest("button[data-pob]");
     if (!b) return;
-    state.sexo = b.dataset.sexo; state.cur = null; pintarControles(); dibujar();
+    state.pob = b.dataset.pob; state.cur = null; pintarControles(); dibujar();
   });
-  elLey.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button[data-serie]");
+  elEtq.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-etq]");
     if (!b) return;
-    const cat = b.dataset.serie, c = contexto();
-    if (state.ocultas.has(cat)) state.ocultas.delete(cat);
-    else if (c && c.visibles && c.visibles.length > 1) state.ocultas.add(cat);   // siempre queda al menos una serie
-    dibujar();
+    state.etq = b.dataset.etq; state.cur = null; pintarControles(); dibujar();
   });
 
   elGraf.addEventListener("pointermove", (ev) => {
@@ -1724,16 +2017,18 @@ format:
 
   window.addEventListener("hashchange", () => {
     const h = location.hash.slice(1);
-    if (h.startsWith("a-") && h.slice(2) !== state.ind && datos.has(h.slice(2))) elegirIndicador(h.slice(2), { actualizarHash: false });
+    if (h.startsWith("a-") && h.slice(2) !== state.ind && indicadores.includes(h.slice(2))) elegirIndicador(h.slice(2), { actualizarHash: false });
   });
 
   /* ---------- Inicio ---------- */
   $("ea-pie").textContent =
-    "Cada barra corresponde a un año calendario. La variación anual compara con el año anterior; en tasas y distribuciones las diferencias se expresan en puntos porcentuales (pp). " +
-    "Las barras o segmentos rayados corresponden a datos poco fiables o no fiables (\u26A0). Las categorías sin orden natural se ordenan de mayor a menor valor.";
+    "Cada barra corresponde a un año calendario. La variación anual compara con el año anterior; en las tasas las diferencias se expresan en puntos porcentuales (pp). " +
+    "Las barras o segmentos rayados corresponden a datos poco fiables o no fiables (\u26A0). Las categorías sin orden natural se ordenan de mayor a menor valor. " +
+    "En los indicadores «Ocupados por…» las etiquetas muestran porcentaje (distribución dentro de cada serie), totales o ambos.";
   llenarIndicadores();
   const h0 = location.hash.slice(1);
-  elegirIndicador(h0.startsWith("a-") && datos.has(h0.slice(2)) ? h0.slice(2) : indicadores[0], { actualizarHash: false });
+  elegirIndicador(h0.startsWith("a-") && indicadores.includes(h0.slice(2)) ? h0.slice(2)
+    : indicadores.includes(IND_INICIAL) ? IND_INICIAL : indicadores[0], { actualizarHash: false });
 })();
 </script>
 
