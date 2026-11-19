@@ -33,6 +33,7 @@ files = [
     "!/test/visor_ciuo_chilevalora.qmd",
     "/.posit",
     "/.posit/assistant",
+    "!/test/modulo_ene.qmd",
 ]
 validate = true
 product_type = "connect_cloud"

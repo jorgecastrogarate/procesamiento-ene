@@ -10,8 +10,8 @@ id = "01a1791e-2841-d132-7084-715e0c2c2463"
 dashboard_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463"
 direct_url = "https://01a1791e-2841-d132-7084-715e0c2c2463.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463/history"
-deployed_at = "2026-11-12T03:54:08.861Z"
-bundle_id = "01a1cde4-087b-84c0-c30a-6d342847519f"
+deployed_at = "2026-11-19T14:02:20.709Z"
+bundle_id = "01a1f41d-69ad-d418-e8f4-c9c1b31189db"
 files = [
     ".posit/assistant/settings.json",
     ".posit/publish/ENE-T8A8.toml",
@@ -36,7 +36,6 @@ files = [
     "test/data/json/primario.json",
     "test/data/json/subgrupo.json",
     "test/data/json/subgrupo_ppal.json",
-    "test/modulo_ene.qmd",
     "test/www/visor_ciuo_chilevalora.html",
     "www/modulo_ene.html",
     "www/modulo_ene_files/libs/clipboard/clipboard.min.js",
@@ -106,6 +105,7 @@ files = [
     "!/test/visor_ciuo_chilevalora.qmd",
     "/.posit",
     "/.posit/assistant",
+    "!/test/modulo_ene.qmd",
 ]
 validate = true
 product_type = "connect_cloud"
