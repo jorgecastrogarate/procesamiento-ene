@@ -1,17 +1,16 @@
 # Fiabilidad ENE — periodo normal (conglomerado)
-#
+
 # Cubre los meses en que el identificador de conglomerado es `conglomerado`
 # (desde 12-2019). Se debe ejecutar cada mes, previa carga de nuevo trimestre.
+
 library(data.table)
 library(dplyr)
 library(srvyr)
 library(survey)
 
-# ---------------------------------------------------------------------------
 # Flags de fiabilidad
-# ---------------------------------------------------------------------------
 
-# Totales: "b" no fiable (n < 60, gl < 9 o CV > 30); "a" poco fiable (CV 15-30); "" fiable
+# Totales: "b" (no fiable) si n < 60, gl < 9 o CV > 30; "a" (poco fiable) si CV 15-30; "" fiable
 flag_total <- function(cv, n, gl) {
   dplyr::case_when(
     n < 60 | gl < 9 | cv > 30 ~ "b",
@@ -20,7 +19,7 @@ flag_total <- function(cv, n, gl) {
   )
 }
 
-# Tasas: "b" si n < 60 o gl < 9; "a" si el error estándar supera el límite
+# Tasas y proporciones: "b" si n < 60 o gl < 9; "a" si el error estándar supera el límite
 # permitido para la magnitud de la estimación; "" fiable
 flag_ratio <- function(estimacion, se, n, gl) {
   limite <- ifelse(
@@ -35,11 +34,11 @@ flag_ratio <- function(estimacion, se, n, gl) {
   )
 }
 
-# ---------------------------------------------------------------------------
 # Preparación de datos y diseño muestral
-# ---------------------------------------------------------------------------
 
-# Modifica `dt` por referencia
+# Función para crear variables dummy (extraída del libro de códigos ENE).
+# Modifica `dt` por referencia (no copia la tabla completa).
+# Variable 'desde' filtra por fecha >= desde
 crear_dummies <- function(dt, desde = NULL) {
   dt[, fecha := as.IDate(paste(ano, mes, "01", sep = "-"))]
   dt[, `:=`(
@@ -70,9 +69,7 @@ crear_diseno <- function(dt, id_var) {
     as_survey_design(ids = psu_id, strata = estrato, weights = fact_cal)
 }
 
-# ---------------------------------------------------------------------------
-# Especificación de indicadores (solo totales y tasas)
-# ---------------------------------------------------------------------------
+# Especificación de indicadores
 
 INDICADORES <- list(
   list(id = "fft",   tipo = "total", var = "fft",              filtro = "fft", etiqueta = "Fuera de la fuerza de trabajo"),
@@ -91,15 +88,12 @@ INDICADORES <- list(
   list(id = "t_pro", tipo = "ratio", num = "oc", den = "pet",  filtro = "pro",  etiqueta = "Tasa de ocupación población con grado universitario")    
 )
 
-
 COLUMNAS_BASE <- c(
   "ano", "mes", "edad", "cae_especifico", "ocup_form", "sector",
   "sexo", "estrato", "fact_cal", "cine11_2d"
 )
 
-# ---------------------------------------------------------------------------
 # Estimadores
-# ---------------------------------------------------------------------------
 
 # Total ponderado de `var` en el universo `filtro`, con CV, n, gl y flag
 estimar_total <- function(diseno, var, filtro, group_vars) {
@@ -148,9 +142,7 @@ estimar_indicador <- function(diseno, spec, group_vars) {
   )
 }
 
-# ---------------------------------------------------------------------------
 # Orquestación
-# ---------------------------------------------------------------------------
 
 # Estima cada indicador de INDICADORES (total y por sexo) para un mes y los une
 calcular_indicadores <- function(diseno, territorio, por_sexo = TRUE) {
@@ -166,7 +158,8 @@ calcular_indicadores <- function(diseno, territorio, por_sexo = TRUE) {
   bind_resultados(resultados, territorio)
 }
 
-# Apila los resultados agregando columnas de indicador, desagregación y territorio
+# Transforma el tibble a data.frame y agrega columnas del indicador, lugar y 
+# desagregación si corresponde
 bind_resultados <- function(resultados, territorio) {
   piezas <- lapply(names(resultados), function(nombre) {
     df <- as.data.table(resultados[[nombre]])
@@ -200,7 +193,7 @@ calcular_desde_csv <- function(ruta_csv, id_var, territorio, desde = NULL, por_s
   rbindlist(resultados, fill = TRUE)
 }
 
-# Pega el resumen normal al csv histórico exportado por fiabilidad_historica.R,
+# Une el resumen normal al csv histórico exportado por fiabilidad_historica.R,
 # dejando una serie continua desde 2010 en una sola tabla.
 unir_con_historico <- function(resumen, ruta_historico) {
   historico <- fread(ruta_historico)
@@ -242,9 +235,7 @@ agregar_a_serie <- function(nuevo, ruta_salida, desde) {
   rbindlist(list(serie, nuevo), fill = TRUE)
 }
 
-# ---------------------------------------------------------------------------
 # Función principal
-# ---------------------------------------------------------------------------
 
 calcular_fiabilidad_normal <- function(
   ruta_csv,
@@ -292,7 +283,8 @@ calcular_fiabilidad_normal <- function(
   invisible(resumen)
 }
 
-# Ejemplo de uso:
+# Cálculo completo. Utilizar si se agregan nuevos indicadores al análisis central. 
+# Considerar si se debe actualizar también fiabilidad_historica.R
 
 # calcular_fiabilidad_normal(
 #   "ene_tarapaca.csv",

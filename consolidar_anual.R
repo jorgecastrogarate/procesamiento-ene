@@ -3,12 +3,16 @@
 # Genera, por territorio, dos archivos (igual que consolidar_bbdd.R):
 #   ene_anual_historico_<sufijo>.csv -> años hasta 2019 (id_directorio)
 #   ene_anual_<sufijo>.csv           -> desde 2020 (conglomerado)
-# Son la base de fiabilidad_anual.R
+
 
 library(data.table)
 
+# Constantes 
+
 CARPETA_ANUAL <- "csv_anuales"
 ANO_CORTE <- 2020L
+
+# Lista csv anuales
 
 listado_anual <- list.files(
   path = CARPETA_ANUAL,
@@ -16,7 +20,7 @@ listado_anual <- list.files(
   full.names = TRUE
 )
 
-# --- Variables iniciales para análisis 
+# Variables iniciales para análisis (agregar variables según interés) 
 
 var_iniciales_anual <- c(
   "ano_trimestre", "fact_anual", "estrato", "id_directorio", "conglomerado",
@@ -24,17 +28,17 @@ var_iniciales_anual <- c(
   "nacionalidad", "cine11_1d", "cine11_2d", "ciso2", "r_p_rev4cl_caenes", "b14_rev4cl_caenes"
 )
 
-# --- Función de lectura ----------------------------------------------------
+# Función de lectura
 
 leer_ene_anual <- function(ruta) {
 
-  # Detectar qué columnas de interés existen en este archivo
+  # Detecta qué columnas de interés existen en este archivo
   cols_header <- names(fread(ruta, sep = ";", nrows = 0L, encoding = "UTF-8",
                              showProgress = FALSE))
   cols_leer <- intersect(var_iniciales_anual, cols_header)
   cols_ausentes <- setdiff(var_iniciales_anual, cols_header)
 
-  # Leer solo las columnas necesarias y rellenar las ausentes
+  # Lee solo las columnas necesarias y rellenar las ausentes
   dt <- fread(ruta, sep = ";", encoding = "UTF-8",
               select = cols_leer, showProgress = FALSE)
   for (v in cols_ausentes) set(dt, j = v, value = NA_real_)
@@ -43,7 +47,7 @@ leer_ene_anual <- function(ruta) {
   dt
 }
 
-# --- Loop de lectura --------------------------------------------------------
+# Bucle de lectura
 
 lista_anual <- vector("list", length(listado_anual))
 
@@ -61,7 +65,7 @@ ene_anual[, `:=`(
   sector    = as.integer(sector)
 )]
 
-# --- Exportar ---------------------------------------------------------------
+# Exportar
 
 # Divide la tabla en histórico (< corte) y actual (>= corte) y guarda ambos
 # CSV en `carpeta`, con el territorio indicado en `sufijo`

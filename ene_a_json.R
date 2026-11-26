@@ -5,12 +5,12 @@ library(jsonlite)
 
 dir.create("data/json", showWarnings = FALSE, recursive = TRUE)
 
-# --- Diccionarios -------------------------------------------------------------
+# Diccionario de etiquetas
 sexo_etq       <- c("1" = "Hombres", "2" = "Mujeres")       
 territorio_etq <- c(tarapaca = "Tarapacá", nacional = "Nacional")
 flag_etq       <- c(a = "Poco fiable", b = "No fiable")
 
-# Trimestre móvil desde el mes central (supuesto: 2010-02-01 = "ene-mar 2010")
+# Etiqueta para trimestre móvil desde el mes central formato 'mm[1]-mm[3]-YYYY'
 meses <- c("ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic")
 etiqueta_trimestre <- function(f) {
   m <- as.integer(format(f, "%m"))
@@ -18,9 +18,10 @@ etiqueta_trimestre <- function(f) {
   paste0(meses[(m - 2) %% 12 + 1], "-", meses[m %% 12 + 1], " ", y)
 }
 
-# --- Lectura de ambos archivos  ---------------
+# Lectura de archivos nacional y regional
 archivos <- c("data/ene_tarapaca_fiabilidad.csv", "data/ene_nac_fiabilidad.csv")
 
+# Define tipos de variables para mejor transformación
 d <- read_csv(
   archivos,
   col_types = cols(
@@ -31,11 +32,11 @@ d <- read_csv(
   )
 )
 
-# --- Controles previos ----------------------------------------------------------
+# Control de flags
 flags_raros <- setdiff(na.omit(unique(d$flag)), names(flag_etq))
 if (length(flags_raros)) stop("Flags sin etiqueta: ", paste(flags_raros, collapse = ", "))
 
-# --- Transformación --------------------------------------------------------------
+# Etiqueta de desagregaciones
 d <- d |>
   mutate(
     categoria = case_when(
@@ -46,15 +47,17 @@ d <- d |>
     territorio_nombre = coalesce(unname(territorio_etq[territorio]), str_to_title(territorio))
   )
 
+# Controla que no existan otras desagregaciones no especificadas en mutate
 if (anyNA(d$categoria)) {
   stop("Desagregaciones sin categoría: ",
        paste(unique(d$desagregacion[is.na(d$categoria)]), collapse = ", "))
 }
 
+# Controla valores únicos para cada estimación 
 repetidos <- d |> count(indicador, territorio, desagregacion, categoria, fecha) |> filter(n > 1)
 if (nrow(repetidos)) stop("Hay ", nrow(repetidos), " combinaciones repetidas; revisa los CSV.")
 
-# Se omiten las series sin ninguna estimación (p. ej. indicadores no calculados)
+# Se omiten las series sin ninguna estimación
 sin_dato <- d |>
   group_by(indicador, territorio) |>
   filter(all(is.na(estimacion))) |>
@@ -64,6 +67,8 @@ if (nrow(sin_dato)) {
           paste(sin_dato$indicador, sin_dato$territorio, sep = "/", collapse = ", "))
 }
 
+# Salida a JSON, omite indicadores sin datos, crea etiquetas trimestrales, flags, 
+# formatea fecha, decimales y totales. Crea archivo 'ene_indicadores.json'
 salida <- d |>
   anti_join(sin_dato, by = c("indicador", "territorio")) |>
   transmute(

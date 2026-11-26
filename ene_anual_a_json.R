@@ -5,23 +5,20 @@ library(jsonlite)
 
 dir.create("data/json", showWarnings = FALSE, recursive = TRUE)
 
-# --- Diccionarios fijos ---------------------------------------------------------
+# Diccionario de etiquetas
 sexo_etq       <- c("1" = "Hombres", "2" = "Mujeres")
 territorio_etq <- c(tarapaca = "Tarapacá", nacional = "Nacional")
 flag_etq       <- c(a = "Poco fiable", b = "No fiable")
 
-# --- Orden de presentación de las categorías -----------------------------------
-# Las glosas ya vienen en el csv (columna `categoria`, generadas en
-# fiabilidad_anual.R), por lo que no se necesita diccionario. Esta lista solo
-# define el orden en que se muestran, por variable. Lo que no figure aquí
-# (p. ej. una variable nueva) va al final, en orden alfabético; ciuo_1d no se
-# lista porque sus glosas parten con el número del grupo.
+# Orden de presentación de las categorías 
+# Esta lista define el orden en que se muestran las variables. Lo que no figure aquí
+# (p. ej. una variable nueva) va al final, en orden alfabético.
 orden_categorias <- list(
   cat_ocupacional = c("Empleador/a", "Trabajador/a por cuenta propia",
                       "Contratista dependiente", "Asalariado/a del sector privado",
                       "Asalariado/a del sector público", "Otras categorías"),
-  act_economica   = c("Minería", "Industria manufacturera", "Construcción", "Comercio",
-                      "Transporte y almacenamiento", "Hotelería y servicios de comida",
+  act_economica   = c( "Comercio", "Transporte y almacenamiento", "Construcción", "Minería", 
+                      "Industria manufacturera","Hotelería y servicios de comida",
                       "Administración pública", "Enseñanza", "Salud y asistencia social",
                       "Otros sectores"),
   nivel_educativo = c("Educación básica o menos", "Educación media H-C",
@@ -29,10 +26,11 @@ orden_categorias <- list(
                       "Educación superior profesional y posgrado", "Sin clasificación")
 )
 
-# --- Lectura de ambos archivos ---------------------------------------------------
+# Lectura de ambos archivos
 archivos <- c("data/ene_anual_tarapaca_fiabilidad.csv",   # ajustar nombres
               "data/ene_anual_nac_fiabilidad.csv")
 
+# Definición de tipos de variables
 d <- read_csv(
   archivos,
   col_types = cols(
@@ -46,11 +44,11 @@ d <- read_csv(
   rename(grupo_nombre = categoria, variable = variable_categoria) |>
   mutate(grupo_nombre = na_if(grupo_nombre, ""), variable = na_if(variable, ""))
 
-# --- Controles previos ------------------------------------------------------------
+# Control de flags
 flags_raros <- setdiff(na.omit(unique(d$flag)), names(flag_etq))
 if (length(flags_raros)) stop("Flags sin etiqueta: ", paste(flags_raros, collapse = ", "))
 
-# --- Transformación ----------------------------------------------------------------
+# Etiquetas de desagregaciones
 d <- d |>
   mutate(
     flag = na_if(flag, ""),
@@ -86,10 +84,11 @@ d <- d |>
   }) |>
   ungroup()
 
+# Controla valores únicos para cada estimación 
 repetidos <- d |> count(indicador, territorio, desagregacion, categoria, grupo_nombre, ano) |> filter(n > 1)
 if (nrow(repetidos)) stop("Hay ", nrow(repetidos), " combinaciones repetidas; revisa los CSV.")
 
-# Las proporciones de una distribución deben sumar 1 por (indicador, territorio,
+# Controla que las proporciones de una distribución sumen 1 por (indicador, territorio,
 # desagregación, categoría, año); si no, el apilado al 100% sale distorsionado.
 sumas <- d |>
   filter(tipo == "distribucion") |>
@@ -113,7 +112,7 @@ if (nrow(sin_dato)) {
 
 d <- anti_join(d, sin_dato, by = c("indicador", "territorio"))
 
-# --- JSON de datos (formato largo) --------------------------------------------------
+# JSON de datos (formato largo)
 salida <- d |>
   transmute(
     indicador, tipo, variable,
@@ -132,7 +131,7 @@ write_json(salida, "data/json/ene_indicadores_anuales.json",
            dataframe = "rows", na = "null", auto_unbox = TRUE,
            digits = NA, pretty = TRUE)
 
-# --- JSON de catálogo (metadatos) ----------------------------------------------------
+# JSON de catálogo (metadatos) 
 # Un registro por indicador: sirve para armar selectores y elegir el tipo de gráfico
 # sin recorrer todas las filas.
 cat_base <- d |>

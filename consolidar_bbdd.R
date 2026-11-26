@@ -1,4 +1,6 @@
 # Carga de base de datos y filtros principales
+# Código basado en la consolidación de la base de datos a RDS de 
+# https://github.com/felipeobregon26/ene-ine-chile
 
 library(data.table)
 
@@ -9,23 +11,23 @@ listado_ene <- list.files(
   full.names = TRUE
 )
 
-# --- Variables iniciales para análisis
+# Variables iniciales para análisis (agregar variables según interés) ---
 
 var_iniciales <-c("idrph","ano_trimestre","mes_central", "fact_cal", "estrato", "id_directorio", "conglomerado", 
                   "region", "sexo", "edad", "ocup_form", "sector", "cae_especifico", "plataformas_digitales",
                   "nacionalidad", "b1", "cine11_2d", "r_p_rev4cl_caenes")
 
-# --- Funcion de lectura ----------------------------------------------------
+# Funcion de lectura
 
 leer_ene <- function(ruta) {
 
-  #  Detectar qué columnas de interés existen en este archivo
+  #  Detecta qué columnas de interés existen en este archivo
   cols_header <- names(fread(ruta, sep = ";", nrows = 0L, encoding = "UTF-8",
                               showProgress = FALSE))
   cols_leer <- intersect(var_iniciales, cols_header)
   cols_ausentes <- setdiff(var_iniciales, cols_header)
 
-  # Leer solo las columnas necesarias y rellenar las ausentes
+  # Lee solo las columnas necesarias y rellenar las ausentes
   dt <- fread(ruta, sep = ";", encoding = "UTF-8", 
               select = cols_leer, showProgress = FALSE)
   for (v in cols_ausentes) set(dt, j = v, value = NA_real_)
@@ -34,7 +36,7 @@ leer_ene <- function(ruta) {
   dt
 }
 
-# --- Loop de lectura en listado_ene trimestral-------------
+# Bucle de lectura en listado_ene trimestral
 
 lista <- vector("list", length(listado_ene))
 
@@ -65,7 +67,7 @@ exportar_ene <- function(dt, sufijo, corte = 201912L, carpeta = "data") {
   hist   <- dt[es_hist]
   actual <- dt[!es_hist]
 
-  # Chequeo: ninguna fila debe quedar fuera (p. ej. por ano/mes con NA)
+  # Chequeo: ninguna fila debe quedar fuera (p. ej. por año/mes con NA)
   stopifnot(nrow(hist) + nrow(actual) == nrow(dt))
 
   fwrite(hist,   file.path(carpeta, paste0("ene_historico_", sufijo, ".csv")))

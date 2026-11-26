@@ -18,11 +18,11 @@ flowchart LR
 
 | Script | Función |
 |---|---|
-| `descarga_ene.R` | Descarga desde el INE las bases trimestrales de la ENE (csv, desde 2010) a `csv/`, conservando solo los archivos ya publicados. |
+| `descarga_ene.R` | Descarga desde el INE las bases trimestrales de la ENE (csv, desde 2010) a `csv/`, replicado del libro de códigos de la ENE. |
 | `consolidar_bbdd.R` | Lee todos los csv trimestrales, conserva las variables de interés y los une en una sola tabla. Exporta, por territorio (nacional y Tarapacá), un archivo histórico (hasta 11-2019, conglomerado `id_directorio`) y uno actual (desde 12-2019, `conglomerado`) en `data/`. |
 | `consolidar_anual.R` | Igual que el anterior, pero para las bases anuales (`csv_anuales/ano-AAAA.csv`, factor `fact_anual`). Genera los archivos `ene_anual_historico_*` y `ene_anual_*` en `data/`. |
-| `fiabilidad_historica.R` | Calcula mes a mes totales y tasas con su flag de fiabilidad (`""`, `"a"` poco fiable, `"b"` no fiable) para el periodo con `id_directorio` (hasta 11-2019), según el libro de códigos y el diseño muestral complejo (`srvyr`/`survey`). Se ejecuta una sola vez. |
-| `fiabilidad_normal.R` | Lo mismo para el periodo con `conglomerado` (desde 12-2019). Se ejecuta cada vez que se incorporan nuevos trimestres, consolidando toda la serie (incluido el histórico). |
+| `fiabilidad_historica.R` | Calcula mes a mes totales y tasas con su flag de fiabilidad (`""`, `"a"` poco fiable, `"b"` no fiable) para el periodo con `id_directorio` (hasta 11-2019), según el libro de códigos y el diseño muestral complejo (`srvyr`/`survey`). Se ejecuta una vez y en caso que se consideren nuevas variables. |
+| `fiabilidad_normal.R` | Lo mismo para el periodo con `conglomerado` (desde 12-2019). Se ejecuta mensualmente, agregando el nuevo trimestre a toda la serie. |
 | `fiabilidad_anual.R` | Calcula la fiabilidad con las bases anuales: incluye totales, tasas y distribuciones por categoría (`survey_prop()`). Tiene funciones para el periodo histórico y el normal. |
 | `ene_a_json.R` | Toma los csv de fiabilidad trimestral (`data/ene_tarapaca_fiabilidad.csv`, `data/ene_nac_fiabilidad.csv`), agrega etiquetas (sexo, territorio, flag, trimestre móvil), valida los datos y escribe `data/json/ene_indicadores.json`. |
 | `ene_anual_a_json.R` | Hace lo mismo con los resultados anuales. Usa `data/diccionario_categorias.csv` para etiquetar categorías. Escribe `ene_indicadores_anuales.json` y un catálogo de indicadores (`ene_indicadores_anuales_catalogo.json`). |
@@ -32,7 +32,7 @@ flowchart LR
 Los flags de fiabilidad siguen el libro de códigos:
 
 - Totales: `"b"` si `n < 60`, `gl < 9` o `cv > 30`; `"a"` si `cv` está entre 15 y 30; si no, `""`.
-- Tasas: `"b"` si `n < 60` o `gl < 9`; `"a"` si el error estándar supera el límite `p^(2/3)/9` (con `1 - p` cuando `p >= 0.5`); si no, `""`.
+- Tasas y proporciones: `"b"` si `n < 60` o `gl < 9`; `"a"` si el error estándar supera el límite `p^(2/3)/9` (con `1 - p` cuando `p >= 0.5`); si no, `""`.
 
 Para el procesamiento mensual se arma un diseño muestral por mes para mayor eficiencia, indicando el avance de cada periodo en la consola.
 
@@ -67,8 +67,8 @@ shiny::runApp()
 
 ## Qué sigue
 
-1. **Incorporar datos anuales en modulo_ene.qmd:** verificar la correcta generación de las estimaciones de proporciones y su consistencia.
+1. **Migrar su visualización desde shiny:** ajustar código Quarto para renderizarlo y desplegarlo en una plataforma estática (con JS).
 
-2. **Desarrollar un módulo de educación técnico-profesional para la región de Tarapacá:** integrar y organizar información relevante sobre la oferta formativa regional.
+2. **Agregar indicadores con cálculo de promedios:** para incluir indicadores de horas de trabajo.
 
-3. **Optimizar la lógica del aplicativo Shiny y migrar su visualización:** revisar y ajustar el funcionamiento del aplicativo, para posteriormente renderizarlo y desplegarlo en una plataforma alternativa.
+3. **Agregar indicadores para población no ocupada:** revisar pesos en la región para definir indicadores fiables.

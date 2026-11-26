@@ -1,22 +1,18 @@
 # Fiabilidad ENE — periodo histórico (id_directorio)
-#
+
 # Cubre los meses en que el identificador de conglomerado es `id_directorio`
 # (hasta 11-2019). Se ejecuta UNA SOLA VEZ — no se actualiza mes a mes, salvo
-# que el histórico mismo cambie (ej. reprocesamiento del INE).
-#
-# Autocontenido: no depende de otro script. Calcula solo totales y tasas (sin
-# distribución por categoría ni su fiabilidad).
+# que el histórico mismo cambie o se agreguen nuevas variables en consolidar_bbdd.R
 
 library(data.table)
 library(dplyr)
 library(srvyr)
 library(survey)
 
-# ---------------------------------------------------------------------------
-# Flags de fiabilidad (definido en libro de códigos)
-# ---------------------------------------------------------------------------
 
-# Totales: "b" no fiable (n < 60, gl < 9 o CV > 30); "a" poco fiable (CV 15-30); "" fiable
+# Flags de fiabilidad (definido en libro de códigos)
+
+# Totales: "b" (no fiable) si n < 60, gl < 9 o CV > 30; "a" (poco fiable) si CV 15-30; "" fiable
 flag_total <- function(cv, n, gl) {
   dplyr::case_when(
     n < 60 | gl < 9 | cv > 30 ~ "b",
@@ -25,7 +21,7 @@ flag_total <- function(cv, n, gl) {
   )
 }
 
-# Tasas: "b" si n < 60 o gl < 9; "a" si el error estándar supera el límite
+# Tasas y proporciones: "b" si n < 60 o gl < 9; "a" si el error estándar supera el límite
 # permitido para la magnitud de la estimación; "" fiable
 flag_ratio <- function(estimacion, se, n, gl) {
   limite <- ifelse(
@@ -40,10 +36,9 @@ flag_ratio <- function(estimacion, se, n, gl) {
   )
 }
 
-# ---------------------------------------------------------------------------
 # Preparación de datos y diseño muestral
-# ---------------------------------------------------------------------------
 
+# Función para crear variables dummy (extraída del libro de códigos ENE).
 # Modifica `dt` por referencia (no copia la tabla completa).
 # Variable 'desde' filtra por fecha >= desde
 crear_dummies <- function(dt, desde = NULL) {
@@ -76,9 +71,7 @@ crear_diseno <- function(dt, id_var) {
     as_survey_design(ids = psu_id, strata = estrato, weights = fact_cal)
 }
 
-# ---------------------------------------------------------------------------
 # Listado indicadores
-# ---------------------------------------------------------------------------
 
 INDICADORES <- list(
   list(id = "fft",   tipo = "total", var = "fft",              filtro = "fft", etiqueta = "Fuera de la fuerza de trabajo"),
@@ -102,9 +95,7 @@ COLUMNAS_BASE <- c(
   "sexo", "estrato", "fact_cal", "cine11_2d"
 )
 
-# ---------------------------------------------------------------------------
 # Estimadores
-# ---------------------------------------------------------------------------
 
 # Total ponderado de `var` en el universo `filtro`, con CV, n, gl y flag
 estimar_total <- function(diseno, var, filtro, group_vars) {
@@ -153,9 +144,7 @@ estimar_indicador <- function(diseno, spec, group_vars) {
   )
 }
 
-# ---------------------------------------------------------------------------
 # Orquestación
-# ---------------------------------------------------------------------------
 
 # Función que recorre cada indicador y guarda cada resultado de la estimación en un listado, 
 # agrupado por fecha. Luego los consolida en un solo tibble
@@ -172,7 +161,8 @@ calcular_indicadores <- function(diseno, territorio, por_sexo = TRUE) {
   bind_resultados(resultados, territorio)
 }
 
-# Transforma el tibble a data.frame y agrega columnas del indicador, lugar y desagregación si corresponde
+# Transforma el tibble a data.frame y agrega columnas del indicador, lugar y 
+# desagregación si corresponde
 bind_resultados <- function(resultados, territorio) {
   piezas <- lapply(names(resultados), function(nombre) {
     df <- as.data.table(resultados[[nombre]])
@@ -207,9 +197,7 @@ calcular_desde_csv <- function(ruta_csv, id_var, territorio, desde = NULL, por_s
   rbindlist(resultados, fill = TRUE)
 }
 
-# ---------------------------------------------------------------------------
 # Función principal
-# ---------------------------------------------------------------------------
 
 calcular_fiabilidad_historica <- function(
   ruta_csv,
