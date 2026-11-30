@@ -86,4 +86,4 @@ salida <- d |>
 
 write_json(salida, "data/json/ene_indicadores.json",
            dataframe = "rows", na = "null", auto_unbox = TRUE,
-           digits = NA, pretty = TRUE)
+           digits = NA, pretty = FALSE)

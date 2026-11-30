@@ -303,13 +303,13 @@ calcular_fiabilidad_normal <- function(
  calcular_fiabilidad_normal(
    "ene_tarapaca.csv",
   territorio = "tarapaca",
-  desde      = "2026-08-01", # mantener el último mes de actualización
+  desde      = "2026-09-01", # mantener el último mes de actualización
   actualizar = TRUE
  )
 
  calcular_fiabilidad_normal(
    "ene_nac.csv",
   territorio = "nacional",
-  desde      = "2026-08-01", # mantener el último mes de actualización
+  desde      = "2026-09-01", # mantener el último mes de actualización
   actualizar = TRUE
  )

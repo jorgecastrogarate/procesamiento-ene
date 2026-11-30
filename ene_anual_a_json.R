@@ -14,11 +14,11 @@ flag_etq       <- c(a = "Poco fiable", b = "No fiable")
 # Esta lista define el orden en que se muestran las variables. Lo que no figure aquí
 # (p. ej. una variable nueva) va al final, en orden alfabético.
 orden_categorias <- list(
-  cat_ocupacional = c("Empleador/a", "Trabajador/a por cuenta propia",
-                      "Contratista dependiente", "Asalariado/a del sector privado",
-                      "Asalariado/a del sector público", "Otras categorías"),
-  act_economica   = c( "Comercio", "Transporte y almacenamiento", "Construcción", "Minería", 
-                      "Industria manufacturera","Hotelería y servicios de comida",
+  cat_ocupacional = c("Asalariado/a del sector privado","Trabajador/a por cuenta propia",
+                      "Asalariado/a del sector público", "Contratista dependiente", 
+                       "Empleador/a", "Otras categorías"),
+  act_economica   = c("Comercio", "Minería", "Transporte y almacenamiento", "Construcción", 
+                      "Hotelería y servicios de comida", "Industria manufacturera",
                       "Administración pública", "Enseñanza", "Salud y asistencia social",
                       "Otros sectores"),
   nivel_educativo = c("Educación básica o menos", "Educación media H-C",
@@ -154,4 +154,4 @@ cat_categorias <- d |>
 catalogo <- left_join(cat_base, cat_categorias, by = "indicador")
 
 write_json(catalogo, "data/json/ene_indicadores_anuales_catalogo.json",
-           dataframe = "rows", na = "null", auto_unbox = TRUE, pretty = TRUE)
+           dataframe = "rows", na = "null", auto_unbox = TRUE, pretty = FALSE)

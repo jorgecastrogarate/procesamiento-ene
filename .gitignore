@@ -8,3 +8,5 @@
 /extras
 /.quarto/
 **/*.quarto_ipynb
+/.posit
+/www
