@@ -14,7 +14,7 @@ iframe_modulo <- function(src, titulo) {
 }
 
 ui <- page_navbar(
-  title = "Visor Interactivo (test)",
+  title = "Visor Interactivo",
   theme = bs_theme(version = 5),
   fillable = FALSE,
   collapsible = TRUE,   # menú tipo hamburguesa en celular

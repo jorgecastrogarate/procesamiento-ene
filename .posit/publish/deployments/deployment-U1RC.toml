@@ -10,33 +10,16 @@ id = "01a1791e-2841-d132-7084-715e0c2c2463"
 dashboard_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463"
 direct_url = "https://01a1791e-2841-d132-7084-715e0c2c2463.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/cftestataltarapaca/content/01a1791e-2841-d132-7084-715e0c2c2463/history"
-deployed_at = "2026-11-19T14:02:20.709Z"
-bundle_id = "01a1f41d-69ad-d418-e8f4-c9c1b31189db"
+deployed_at = "2026-11-29T22:53:01.123Z"
+bundle_id = "01a22982-d2b1-4ecb-a0ee-ffac0426e1bd"
 files = [
     ".posit/assistant/settings.json",
     ".posit/publish/ENE-T8A8.toml",
     ".posit/publish/deployments/deployment-U1RC.toml",
     "app.R",
-    "test/data/CIUO08.xlsx",
-    "test/data/chilevalora.csv",
-    "test/data/ciuo_ejemplo.R",
-    "test/data/ene_tarapaca.csv",
-    "test/data/ene_tarapaca_a.csv",
-    "test/data/fiabilidad/ft.csv",
-    "test/data/fiabilidad/oc.csv",
-    "test/data/fiabilidad/p_cat_ocup.csv",
-    "test/data/fiabilidad/p_sector.csv",
-    "test/data/fiabilidad/t_des.csv",
-    "test/data/fiabilidad/t_oc.csv",
-    "test/data/fiabilidad/t_oi.csv",
-    "test/data/fiabilidad/t_osi.csv",
-    "test/data/fiabilidad/t_par.csv",
-    "test/data/json/chilevalora.json",
-    "test/data/json/gran_grupo.json",
-    "test/data/json/primario.json",
-    "test/data/json/subgrupo.json",
-    "test/data/json/subgrupo_ppal.json",
-    "test/www/visor_ciuo_chilevalora.html",
+    "test/codigo_qr.svg",
+    "www/img/cft.png",
+    "www/img/olt.png",
     "www/modulo_ene.html",
     "www/modulo_ene_files/libs/clipboard/clipboard.min.js",
     "www/modulo_ene_files/libs/quarto-html/anchor.min.js",
@@ -106,6 +89,20 @@ files = [
     "/.posit",
     "/.posit/assistant",
     "!/test/modulo_ene.qmd",
+    "!/test/data/chilevalora.csv",
+    "!/test/data/CIUO08.xlsx",
+    "!/test/data/ciuo_ejemplo.R",
+    "!/test/data/ene_tarapaca_a.csv",
+    "!/test/data/fiabilidad",
+    "!/test/data/fiabilidad_anual",
+    "!/test/data/json/subgrupo_ppal.json",
+    "!/test/data/json/subgrupo.json",
+    "!/test/data/json/primario.json",
+    "!/test/data/json/gran_grupo.json",
+    "!/test/data/json/chilevalora.json",
+    "!/test/data/ene_tarapaca.csv",
+    "!/test/www",
+    "!/test/www/visor_ciuo_chilevalora.html",
 ]
 validate = true
 product_type = "connect_cloud"

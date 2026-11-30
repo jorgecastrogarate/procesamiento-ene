@@ -34,6 +34,20 @@ files = [
     "/.posit",
     "/.posit/assistant",
     "!/test/modulo_ene.qmd",
+    "!/test/data/chilevalora.csv",
+    "!/test/data/CIUO08.xlsx",
+    "!/test/data/ciuo_ejemplo.R",
+    "!/test/data/ene_tarapaca_a.csv",
+    "!/test/data/fiabilidad",
+    "!/test/data/fiabilidad_anual",
+    "!/test/data/json/subgrupo_ppal.json",
+    "!/test/data/json/subgrupo.json",
+    "!/test/data/json/primario.json",
+    "!/test/data/json/gran_grupo.json",
+    "!/test/data/json/chilevalora.json",
+    "!/test/data/ene_tarapaca.csv",
+    "!/test/www",
+    "!/test/www/visor_ciuo_chilevalora.html",
 ]
 validate = true
 product_type = "connect_cloud"

@@ -59,25 +59,21 @@ ul.task-list li input[type="checkbox"] {
   resultante es un solo archivo que funciona con doble clic (sin servidor).
   Si cambias los JSON, vuelve a renderizar.
 -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
-<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap" rel="stylesheet">
-
 <style>
   body { background: #f3f6f7; margin: 0; }
 
   #cv {
-    --tinta: #12263a;
+    --tinta: #002A51;
     --suave: #51636f;
     --fondo: #f3f6f7;
     --papel: #ffffff;
     --linea: #d3dce0;
-    --marino: #0d4a70;
+    --marino: #005691;
     --marino-claro: #e4eff6;
-    --lito: #1b7a70;
-    --lito-claro: #e3f2ef;
+    --lito: #0076B7;
+    --lito-claro: #dcf1f5;
     --rojo: #a8281f;
-    font: 16px/1.5 "Ubuntu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 15px/1.55 Verdana, Geneva, "DejaVu Sans", sans-serif;
     color: var(--tinta);
     max-width: 1380px;
     margin: 0 auto;
@@ -168,12 +164,12 @@ ul.task-list li input[type="checkbox"] {
   #cv .bloque > h3 { margin: 0 0 .6rem; font-size: 1.1rem; font-weight: 700; padding-bottom: .35rem; border-bottom: 1px solid var(--linea); }
   #cv .bloque > h3 .cuenta { font-weight: 400; color: var(--suave); margin-left: .35rem; }
 
-  #cv .prosa { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 1.05rem; line-height: 1.65; max-width: 70ch; }
+  #cv .prosa { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; font-size: .95rem; line-height: 1.7; max-width: 70ch; }
   #cv .prosa p { margin: 0 0 .8rem; }
   #cv .prosa p.intro { font-weight: 600; margin-bottom: .4rem; }
   #cv .prosa ol.tareas { margin: 0 0 .8rem; padding-left: 1.6rem; }
   #cv .prosa ol.tareas li { margin-bottom: .3rem; padding-left: .25rem; }
-  #cv .prosa ol.tareas li::marker { color: var(--lito); font-family: "Ubuntu", system-ui, sans-serif; font-weight: 600; }
+  #cv .prosa ol.tareas li::marker { color: var(--lito); font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; font-weight: 600; }
 
   #cv .dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.75rem; }
   #cv .dos h4 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 700; }
@@ -242,7 +238,7 @@ ul.task-list li input[type="checkbox"] {
   #cv .nube-nota { margin: 0 0 .6rem; font-size: .88rem; color: var(--suave); max-width: 70ch; }
   #cv .nube { background: var(--papel); border: 1px solid var(--linea); border-radius: 6px; padding: .5rem; }
   #cv .nube svg { display: block; width: 100%; height: auto; }
-  #cv .nube text { font-family: "Ubuntu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 600; cursor: default; }
+  #cv .nube text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; font-weight: 600; cursor: default; }
   #cv .nube text:hover { opacity: .75; }
   #cv .leyenda { list-style: none; margin: .6rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .85rem; color: var(--suave); }
   #cv .leyenda li { display: flex; align-items: center; gap: .4rem; }
@@ -288,6 +284,30 @@ ul.task-list li input[type="checkbox"] {
     #cv dl.ficha dd { margin-bottom: .45rem; }
   }
 </style>
+
+<div style="--ol-ancho:1380px">
+<style>
+  .ol-cab { background: #002A51; color: #fff; font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
+  .ol-cab::before { content: ""; display: block; height: 6px; width: min(32%, 450px); margin: 0 auto;
+    background: linear-gradient(90deg, #0076B7 50%, #E22C3E 50%); }
+  .ol-cab__in { max-width: var(--ol-ancho, 1100px); margin: 0 auto; padding: 1.1rem 1.25rem;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+  .ol-cab img { display: block; width: auto; }
+  .ol-cab .ol-logo-obs { height: 56px; }
+  .ol-cab .ol-logo-inst { height: 46px; }
+  @media (max-width: 520px) {
+    .ol-cab__in { padding: .85rem .9rem; }
+    .ol-cab .ol-logo-obs { height: 42px; }
+    .ol-cab .ol-logo-inst { height: 36px; }
+  }
+</style>
+<header class="ol-cab">
+  <div class="ol-cab__in">
+    <img class="ol-logo-obs" src="img/olt.png" alt="Observatorio Laboral Tarapacá">
+    <img class="ol-logo-inst" src="img/cft.png" alt="Centro de Formación Técnica Estatal de Tarapacá">
+  </div>
+</header>
+</div>
 
 <div id="cv" lang="es">
   <header class="cv-cab">
@@ -1022,16 +1042,16 @@ ul.task-list li input[type="checkbox"] {
   /* ---------- Nube de competencias (SABE) ---------- */
   const NUBE = { w: 720, h: 360, min: 12, max: 36, pad: 3 };
   const COLOR_TIPO = {
-    "Técnico-cognitiva": "#0d4a70",
-    "Técnico-física": "#1b7a70",
-    "Competencia digital básica": "#b45f06",
+    "Técnico-cognitiva": "#002A51",
+    "Técnico-física": "#0076B7",
+    "Competencia digital básica": "#1F7F93",
     "Competencia digital avanzada": "#7a3b8f",
-    "Certificación": "#a8281f",
+    "Certificación": "#C71F30",
   };
   const colorTipo = (t) => COLOR_TIPO[t] ?? "#51636f";
   const ctxMedir = document.createElement("canvas").getContext("2d");
   const anchoTexto = (txt, px) => {
-    ctxMedir.font = `600 ${px}px "Ubuntu", system-ui, sans-serif`;
+    ctxMedir.font = `600 ${px}px Verdana, Geneva, "DejaVu Sans", sans-serif`;
     return ctxMedir.measureText(txt).width;
   };
   const cacheNube = new Map();
