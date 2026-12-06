@@ -1,74 +1,77 @@
-# Visor Interactivo — ENE y Ocupaciones
+# Procesamiento de datos de la Encuesta Nacional de Empleo, INE
 
-Visor web (Shiny) con indicadores del mercado laboral de la Encuesta Nacional de Empleo (ENE) del Instituo Naciona de Estadísticas (INE) para Tarapacá y el total nacional, más un catálogo de ocupaciones CIUO-08.CL. Este repositorio incluye los scripts de R que procesan los microdatos, calculan la fiabilidad de las estimaciones y generan los JSON que consumen los módulos del visor.
+Repositorio de procesamiento de datos crudos en csv de la **Encuesta Nacional de Empleo (ENE)** del INE, cálculo indicadores del mercado laboral con su **fiabilidad** (nacional y Región de Tarapacá) y exportación a formato **JSON** para su visualización web.
+
+Los resultados alimentan el [visor interactivo OLT](https://github.com/jorgecastrogarate/visor-interactivo-olt).
 
 ## Flujo general
 
 ```mermaid
 flowchart LR
-  A[descarga_ene.R] --> B[consolidar_bbdd.R / consolidar_anual.R]
-  B --> C[fiabilidad_historica.R / fiabilidad_normal.R / fiabilidad_anual.R]
-  C --> D[ene_a_json.R / ene_anual_a_json.R]
-  E[datos_a_json.R] --> F
-  D --> F[modulo_*.qmd → www/*.html]
-  F --> G[app.R]
+    A\[INE: bases trimestrales] --> B\[descarga\_ene.R]
+    B --> C\[consolidar\_bbdd.R]
+    C --> D\[fiabilidad\_historica.R<br/>una sola vez]
+    C --> E\[fiabilidad\_normal.R]
+    D --> F\[ene\_a\_json.R]
+    E --> F
+    G\[INE: bases anualizadas<br/>descarga manual] --> H\[consolidar\_anual.R]
+    H --> I\[fiabilidad\_anual.R]
+    I --> J\[ene\_anual\_a\_json.R]
+    F --> K\[(JSON para el visor)]
+    J --> K
 ```
 
-## Scripts de R (carpeta principal)
+La ENE usa `id\_directorio` como identificador del diseño muestral hasta 11-2019 y `conglomerado` desde 12-2019. Por eso el cálculo de fiabilidad se separa en un período **histórico** y uno **normal**. En las bases anuales la separación ocurre en 2020.
 
-| Script | Función |
-|---|---|
-| `descarga_ene.R` | Descarga desde el INE las bases trimestrales de la ENE (csv, desde 2010) a `csv/`, replicado del libro de códigos de la ENE. |
-| `consolidar_bbdd.R` | Lee todos los csv trimestrales, conserva las variables de interés y los une en una sola tabla. Exporta, por territorio (nacional y Tarapacá), un archivo histórico (hasta 11-2019, conglomerado `id_directorio`) y uno actual (desde 12-2019, `conglomerado`) en `data/`. |
-| `consolidar_anual.R` | Igual que el anterior, pero para las bases anuales (`csv_anuales/ano-AAAA.csv`, factor `fact_anual`). Genera los archivos `ene_anual_historico_*` y `ene_anual_*` en `data/`. |
-| `fiabilidad_historica.R` | Calcula mes a mes totales y tasas con su flag de fiabilidad (`""`, `"a"` poco fiable, `"b"` no fiable) para el periodo con `id_directorio` (hasta 11-2019), según el libro de códigos y el diseño muestral complejo (`srvyr`/`survey`). Se ejecuta una vez y en caso que se consideren nuevas variables. |
-| `fiabilidad_normal.R` | Lo mismo para el periodo con `conglomerado` (desde 12-2019). Se ejecuta mensualmente, agregando el nuevo trimestre a toda la serie. |
-| `fiabilidad_anual.R` | Calcula la fiabilidad con las bases anuales: incluye totales, tasas y distribuciones por categoría (`survey_prop()`). Tiene funciones para el periodo histórico y el normal. |
-| `ene_a_json.R` | Toma los csv de fiabilidad trimestral (`data/ene_tarapaca_fiabilidad.csv`, `data/ene_nac_fiabilidad.csv`), agrega etiquetas (sexo, territorio, flag, trimestre móvil), valida los datos y escribe `data/json/ene_indicadores.json`. |
-| `ene_anual_a_json.R` | Hace lo mismo con los resultados anuales. Usa `data/diccionario_categorias.csv` para etiquetar categorías. Escribe `ene_indicadores_anuales.json` y un catálogo de indicadores (`ene_indicadores_anuales_catalogo.json`). |
-| `datos_a_json.R` | Exporta a `data/json/` el catálogo CIUO-08.CL incluido en el excel `data/CIUO08.xlsx`, los perfiles de ChileValora (`chilevalora.json`) y datos de requisitos y competencias de SABE y ENADEL `data/datos_competencias.xlsx` para el módulo de ocupaciones. |
-| `app.R` | Aplicación Shiny que presenta el visor (ver abajo). |
+## 1\. Actualización mensual (trimestres móviles)
 
-Los flags de fiabilidad siguen el libro de códigos:
+El script `actualizacion\_mensual.R` ejecuta todo el flujo en orden:
 
-- Totales: `"b"` si `n < 60`, `gl < 9` o `cv > 30`; `"a"` si `cv` está entre 15 y 30; si no, `""`.
-- Tasas y proporciones: `"b"` si `n < 60` o `gl < 9`; `"a"` si el error estándar supera el límite `p^(2/3)/9` (con `1 - p` cuando `p >= 0.5`); si no, `""`.
+|Script|Función|
+|-|-|
+|`descarga\_ene.R`|Descarga desde el INE los trimestres móviles publicados que aún no están en local y detecta el último mes disponible.|
+|`consolidar\_bbdd.R`|Lee los CSV trimestrales, conserva las variables de interés para cálculo de indicadores y los exporta consolidados para el país y para Tarapacá, separados en histórico (hasta 11-2019) y actual (desde 12-2019).|
+|`fiabilidad\_normal.R`|Calcula los indicadores desde 12-2019 con diseño muestral complejo (`srvyr`/`survey`), junto con sus flags de fiabilidad. Puede calcular solo los meses nuevos y agregarlos a la serie existente.|
+|`ene\_a\_json.R`|Convierte los resultados de estimación a un JSON listo para el visor.|
 
-Para el procesamiento mensual se arma un diseño muestral por mes para mayor eficiencia, indicando el avance de cada periodo en la consola.
+## 2\. Período histórico (ejecución única)
 
-## Aplicación Shiny (`app.R`)
+|Script|Función|
+|-|-|
+|`fiabilidad\_historica.R`|Calcula los mismos indicadores para los meses hasta 11-2019, usando `id\_directorio`. Se ejecuta una sola vez, salvo que cambie el histórico o se agreguen variables nuevas en `consolidar\_bbdd.R`. Su resultado se une a la serie del período normal.|
 
-La app usa `bslib::page_navbar()` con tres pestañas. No tiene lógica de servidor: cada pestaña incrusta en un `iframe` responsivo (altura dinámica, menú colapsable en celular) un módulo HTML estático ubicado en `www/`.
+## 3\. Bases anuales
 
-| Pestaña | Módulo | Contenido |
-|---|---|---|
-| Inicio | `www/modulo_portada.html` | Presentación del visor y acceso a los módulos. |
-| Indicadores ENE | `www/modulo_ene.html` | Series mensuales y anuales de indicadores laborales, por territorio y sexo, con indicación de fiabilidad. |
-| Ocupaciones CIUO-08 | `www/modulo_ocupaciones.html` | Catálogo de ocupaciones CIUO-08.CL. |
+Las bases anualizadas **se descargan manualmente** desde la [página de Ocupación y Desocupación del INE](https://www.ine.gob.cl/estadisticas-por-tema/mercado-laboral/ocupacion-y-desocupacion).
 
-Los botones de la portada piden el cambio de pestaña mediante `postMessage` (mensaje `visor-ir`); `app.R` lo recibe y activa la pestaña cuyo `value` coincide con `destino`. Para agregar un módulo basta añadir un `nav_panel()` con su `iframe_modulo()` y un bloque equivalente en la portada.
+|Script|Función|
+|-|-|
+|`consolidar\_anual.R`|Consolida las bases anuales para el país y para Tarapacá, separadas en histórico (hasta 2019) y actual (desde 2020).|
+|`fiabilidad\_anual.R`|Calcula indicadores escogidos con sus flags de fiabilidad. Cubre el período histórico y el normal.|
+|`ene\_anual\_a\_json.R`|Convierte los resultados estimación anuales a JSON.).|
 
-Los módulos HTML se generan con Quarto a partir de `modulo_portada.qmd`, `modulo_ene.qmd` y `modulo_ocupaciones.qmd`. Incluyen los JSON de `data/json/` dentro del HTML, por lo que **al actualizar los datos hay que volver a ejecutar los scripts `*_a_json.R` y renderizar de nuevo los `.qmd`**, dejando los HTML resultantes en `www/`.
+## Fiabilidad
 
-```r
-shiny::runApp()
-```
+Los indicadores se marcan como **fiables**, **poco fiables** o **no fiables** según las reglas de fiabilidad del libro de códigos de la ENE (INE).
 
-## Actualización mensual (resumen)
+## Créditos
 
-1. `descarga_ene.R` → `consolidar_bbdd.R` (y `consolidar_anual.R` si hay nuevo año).
-2. `fiabilidad_normal.R` (y `fiabilidad_anual.R` para datos anuales).
-3. `ene_a_json.R` y `ene_anual_a_json.R`.
-4. Renderizar los `.qmd` modificados a `www/` y reiniciar la app.
+La consolidación de bases se en el repositorio [felipeobregon26/ene-ine-chile](https://github.com/felipeobregon26/ene-ine-chile).
 
-## Carpetas
+## Créditos
 
-`csv/`, `csv_anuales/`, `data/`, `excel/`, `extras/` y `test/` están en `.gitignore` (datos y material auxiliar); `www/` contiene los módulos HTML que sirve la app.
+La lectura y consolidación de la base de datos completa está basada en el repositorio [felipeobregon26/ene-ine-chile](https://github.com/felipeobregon26/ene-ine-chile).
 
-## Qué sigue
+## Origen del proyecto
+ 
+Este repositorio se creó originalmente con el nombre `visor-interactivo-olt`, y reunía en un solo lugar el procesamiento de los microdatos de la ENE y el despliegue web en Shiny mediante archivos Quarto. Posteriormente, la página web se desarrolló por separado como HTML estático, sin Shiny, en el repositorio del mismo [nombre](https://github.com/jorgecastrogarate/visor-interactivo-olt). Este repositorio se renombró como `procesamiento-ENE`, rama `procesamiento-ENE`, porque ahora solo procesa las bases de datos y genera los JSON que consume el visor. No obstante, la rama principal (`main`) conserva el historial de despliegue en Shiny.
 
-1. **Migrar su visualización desde shiny:** ajustar código Quarto para renderizarlo y desplegarlo en una plataforma estática (con JS).
+## Declaración de uso de inteligencia artificial generativa
 
-2. **Agregar indicadores con cálculo de promedios:** para incluir indicadores de horas de trabajo.
+Este proyecto se desarrolló con la asistencia de un modelo de lenguaje de IA generativa:
 
-3. **Agregar indicadores para población no ocupada:** revisar pesos en la región para definir indicadores fiables.
+* **Herramienta:** Claude Sonnet 5.5 (Anthropic), usado mediante la interfaz de chat de Claude.
+* **Período de uso:** 2026.
+* **Alcance:** apoyo en la escritura y revisión del código R de los scripts. El diseño del flujo, las decisiones metodológicas y los criterios de fiabilidad (basados en el libro de códigos de la ENE) fueron definidos por el autor.
+* **Supervisión humana:** el autor revisó, probó y adaptó el código generado, y es responsable de su contenido y de los resultados.
+

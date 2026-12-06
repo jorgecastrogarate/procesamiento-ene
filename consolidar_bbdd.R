@@ -74,8 +74,11 @@ exportar_ene <- function(dt, sufijo, corte = 201912L, carpeta = "data") {
   fwrite(actual, file.path(carpeta, paste0("ene_", sufijo, ".csv")))
 }
 
+# Ejemplos de uso (descomentar en caso de agregar variables nuevas para cálculo de indicadores 
+# en 'var_iniciales' y ejecutar una vez)
+
 # País
-exportar_ene(ene, "nac")
+# exportar_ene(ene, "nac")
 
 # Región de Tarapacá
-exportar_ene(ene[region == 1], "tarapaca")
+# exportar_ene(ene[region == 1], "tarapaca")

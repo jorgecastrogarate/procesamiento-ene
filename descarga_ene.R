@@ -1,4 +1,5 @@
 # Anexo 8 del libro de códigos de ENE: Descarga automática de bases usando R 
+# Descarga una vez toda la base de datos de csv trimestrales, luego descarga solo archivos nuevos
 
 library(data.table)
 library(lubridate)
@@ -40,3 +41,12 @@ for (i in seq_along(true$url)){
     }
   next
 }
+
+# Fecha (yyyy-mm-01) del último csv disponible en csv/
+archivos <- list.files("csv", pattern = "^ene-\\d{4}-\\d{2}-.+\\.csv$")
+
+fechas <- as.Date(
+  sub("^ene-(\\d{4})-(\\d{2})-.+\\.csv$", "\\1-\\2-01", archivos)
+)
+
+ultimo_mes <- max(fechas)   

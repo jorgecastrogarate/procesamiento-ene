@@ -1,7 +1,7 @@
 # Fiabilidad ENE — periodo normal (conglomerado)
 
 # Cubre los meses en que el identificador de conglomerado es `conglomerado`
-# (desde 12-2019). Se debe ejecutar cada mes, previa carga de nuevo trimestre.
+# (desde 12-2019). 
 
 library(data.table)
 library(dplyr)
@@ -298,18 +298,11 @@ calcular_fiabilidad_normal <- function(
 #   ruta_historico = "ene_historico_nac_fiabilidad.csv"
 # )
 
-# Actualización mensual (no rehace toda la base de datos)
+# Ejemplo formato actualización mensual (no rehace toda la base de datos)
 
- calcular_fiabilidad_normal(
-   "ene_tarapaca.csv",
-  territorio = "tarapaca",
-  desde      = "2026-09-01", # mantener el último mes de actualización
-  actualizar = TRUE
- )
-
- calcular_fiabilidad_normal(
-   "ene_nac.csv",
-  territorio = "nacional",
-  desde      = "2026-09-01", # mantener el último mes de actualización
-  actualizar = TRUE
- )
+# calcular_fiabilidad_normal(
+#   "ene_tarapaca.csv",
+#  territorio = "tarapaca",
+#  desde      = "2026-09-01", # formato para mes de actualización
+#  actualizar = TRUE
+# )
