@@ -8,37 +8,40 @@ Los resultados alimentan el [visor interactivo OLT](https://github.com/jorgecast
 
 ```mermaid
 flowchart LR
-    A\[INE: bases trimestrales] --> B\[descarga\_ene.R]
-    B --> C\[consolidar\_bbdd.R]
-    C --> D\[fiabilidad\_historica.R<br/>una sola vez]
-    C --> E\[fiabilidad\_normal.R]
-    D --> F\[ene\_a\_json.R]
-    E --> F
-    G\[INE: bases anualizadas<br/>descarga manual] --> H\[consolidar\_anual.R]
-    H --> I\[fiabilidad\_anual.R]
-    I --> J\[ene\_anual\_a\_json.R]
-    F --> K\[(JSON para el visor)]
+    A["INE: bases trimestrales"] --> B
+    subgraph M["actualizacion_mensual.R"]
+        direction LR
+        B["descarga_ene.R"] --> C["consolidar_bbdd.R"]
+        C --> E["fiabilidad_normal.R"]
+        E --> F["ene_a_json.R"]
+    end
+    C -.-> D["fiabilidad_historica.R<br/>(Se ejecuta una vez y<br/>al agregar indicadores)"]
+    D -.-> F
+    G["INE: bases anualizadas<br/>(Descarga manual)"] --> H["consolidar_anual.R"]
+    H --> I["fiabilidad_anual.R"]
+    I --> J["ene_anual_a_json.R"]
+    F --> K[("Archivo JSON para página web")]
     J --> K
 ```
 
-La ENE usa `id\_directorio` como identificador del diseño muestral hasta 11-2019 y `conglomerado` desde 12-2019. Por eso el cálculo de fiabilidad se separa en un período **histórico** y uno **normal**. En las bases anuales la separación ocurre en 2020.
+La ENE usa `id_directorio` como identificador del diseño muestral hasta 11-2019 y `conglomerado` desde 12-2019. Por eso el cálculo de fiabilidad se separa en un período **histórico** y uno **normal**. En las bases anuales la separación ocurre en 2020.
 
 ## 1\. Actualización mensual (trimestres móviles)
 
-El script `actualizacion\_mensual.R` ejecuta todo el flujo en orden:
+El script `actualizacion_mensual.R` ejecuta todo el flujo en orden:
 
 |Script|Función|
 |-|-|
-|`descarga\_ene.R`|Descarga desde el INE los trimestres móviles publicados que aún no están en local y detecta el último mes disponible.|
-|`consolidar\_bbdd.R`|Lee los CSV trimestrales, conserva las variables de interés para cálculo de indicadores y los exporta consolidados para el país y para Tarapacá, separados en histórico (hasta 11-2019) y actual (desde 12-2019).|
-|`fiabilidad\_normal.R`|Calcula los indicadores desde 12-2019 con diseño muestral complejo (`srvyr`/`survey`), junto con sus flags de fiabilidad. Puede calcular solo los meses nuevos y agregarlos a la serie existente.|
-|`ene\_a\_json.R`|Convierte los resultados de estimación a un JSON listo para el visor.|
+|`descarga_ene.R`|Descarga desde el INE los trimestres móviles publicados que aún no están en local y detecta el último mes disponible.|
+|`consolidar_bbdd.R`|Lee los CSV trimestrales, conserva las variables de interés para cálculo de indicadores y los exporta consolidados para el país y para Tarapacá, separados en histórico (hasta 11-2019) y actual (desde 12-2019).|
+|`fiabilidad_normal.R`|Calcula los indicadores desde 12-2019 con diseño muestral complejo (`srvyr`/`survey`), junto con sus flags de fiabilidad. Puede calcular solo los meses nuevos y agregarlos a la serie existente.|
+|`ene_a_json.R`|Convierte los resultados de estimación a un JSON listo para el visor.|
 
 ## 2\. Período histórico (ejecución única)
 
 |Script|Función|
 |-|-|
-|`fiabilidad\_historica.R`|Calcula los mismos indicadores para los meses hasta 11-2019, usando `id\_directorio`. Se ejecuta una sola vez, salvo que cambie el histórico o se agreguen variables nuevas en `consolidar\_bbdd.R`. Su resultado se une a la serie del período normal.|
+|`fiabilidad_historica.R`|Calcula los mismos indicadores para los meses hasta 11-2019, usando `id_directorio`. Se ejecuta una sola vez, salvo que cambie el histórico o se agreguen variables nuevas en `consolidar_bbdd.R`. Su resultado se une a la serie del período normal.|
 
 ## 3\. Bases anuales
 
@@ -46,17 +49,13 @@ Las bases anualizadas **se descargan manualmente** desde la [página de Ocupaci�
 
 |Script|Función|
 |-|-|
-|`consolidar\_anual.R`|Consolida las bases anuales para el país y para Tarapacá, separadas en histórico (hasta 2019) y actual (desde 2020).|
-|`fiabilidad\_anual.R`|Calcula indicadores escogidos con sus flags de fiabilidad. Cubre el período histórico y el normal.|
-|`ene\_anual\_a\_json.R`|Convierte los resultados estimación anuales a JSON.).|
+|`consolidar_anual.R`|Consolida las bases anuales para el país y para Tarapacá, separadas en histórico (hasta 2019) y actual (desde 2020).|
+|`fiabilidad_anual.R`|Calcula indicadores escogidos con sus flags de fiabilidad. Cubre el período histórico y el normal.|
+|`ene_anual_a_json.R`|Convierte los resultados estimación anuales a JSON.).|
 
 ## Fiabilidad
 
 Los indicadores se marcan como **fiables**, **poco fiables** o **no fiables** según las reglas de fiabilidad del libro de códigos de la ENE (INE).
-
-## Créditos
-
-La consolidación de bases se en el repositorio [felipeobregon26/ene-ine-chile](https://github.com/felipeobregon26/ene-ine-chile).
 
 ## Créditos
 
@@ -74,4 +73,3 @@ Este proyecto se desarrolló con la asistencia de un modelo de lenguaje de IA ge
 * **Período de uso:** 2026.
 * **Alcance:** apoyo en la escritura y revisión del código R de los scripts. El diseño del flujo, las decisiones metodológicas y los criterios de fiabilidad (basados en el libro de códigos de la ENE) fueron definidos por el autor.
 * **Supervisión humana:** el autor revisó, probó y adaptó el código generado, y es responsable de su contenido y de los resultados.
-
